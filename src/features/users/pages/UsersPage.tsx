@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ChevronDown, ChevronUp, Search, UserPlus, UsersRound, Plus, Trash2, Pencil, Power, Send } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
+import { checkPlatformAdmin } from '../../../core/access/checkPlatformAdmin'
 import { useAuth } from '../../auth/context/AuthProvider'
 import BrandLogo from '../../../shared/components/branding/BrandLogo'
 import ActionButton from '../../../shared/components/buttons/ActionButton'
@@ -93,11 +94,7 @@ export default function UsersPage() {
       return false
     }
 
-    const { data, error: accessError } = await supabase
-      .from('platform_admins')
-      .select('active')
-      .eq('user_id', session.user.id)
-      .maybeSingle()
+    const { allowed, error: accessError } = await checkPlatformAdmin(session.user.id)
 
     if (accessError) {
       setAuthorized(false)
@@ -105,7 +102,6 @@ export default function UsersPage() {
       return false
     }
 
-    const allowed = data?.active === true
     setAuthorized(allowed)
     return allowed
   }

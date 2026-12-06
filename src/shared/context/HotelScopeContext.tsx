@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from '../../features/auth/context/AuthProvider'
 import { supabase } from '../../lib/supabase'
+import { checkPlatformAdmin } from '../../core/access/checkPlatformAdmin'
 import { isDemoUser } from '../../core/access/demoReadOnly'
 
 export type HotelScope = {
@@ -38,13 +39,8 @@ export function HotelScopeProvider({ children }: { children: ReactNode }) {
 
     setLoading(true)
 
-    const adminQuery = await supabase
-      .from('platform_admins')
-      .select('active')
-      .eq('user_id', session.user.id)
-      .maybeSingle()
-
-    const platformAdmin = !adminQuery.error && adminQuery.data?.active === true
+    const adminQuery = await checkPlatformAdmin(session.user.id)
+    const platformAdmin = adminQuery.allowed
     setIsPlatformAdmin(platformAdmin)
 
     let loadedHotels: HotelScope[] = []

@@ -266,13 +266,13 @@ export default function BooksPage() {
                       setAdminMenuOpen((open) => !open)
                       setUserMenuOpen(false)
                     }}
-                    className="arias-control-3d inline-flex h-10 w-10 items-center justify-center rounded-full"
+                    className="arias-control-3d inline-flex h-10 items-center justify-center gap-2 rounded-full px-3 text-xs font-semibold"
                     title="Administración"
                     aria-label="Administración"
                     aria-expanded={adminMenuOpen}
                     aria-haspopup="menu"
                   >
-                    <Settings size={18} />
+                    <Settings size={18} aria-hidden="true"/><span>Administración</span>
                   </button>
 
                   {adminMenuOpen && (
@@ -299,7 +299,7 @@ export default function BooksPage() {
                           }}
                           className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm text-slate-700 transition hover:bg-slate-50"
                         >
-                          Usuarios
+                          Administración de usuarios
                         </button>
                         <button
                           type="button"
@@ -362,6 +362,10 @@ export default function BooksPage() {
                       >
                         Mi perfil
                       </button>
+                      {isPlatformAdmin&&<>
+                        <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);navigate('/users')}} className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50">Administración de usuarios</button>
+                        <button type="button" role="menuitem" onClick={()=>{setUserMenuOpen(false);navigate('/roles')}} className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50">Roles y permisos</button>
+                      </>}
                       <button
                         type="button"
                         role="menuitem"

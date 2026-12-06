@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Menu, X, Home, ChevronRight, Wrench } from 'lucide-react'
+import { Menu, X, Home, ChevronRight, Wrench, Users, ShieldCheck, ClipboardList } from 'lucide-react'
 import { suiteAreas, suiteLinks, areaForPath, breadcrumbsForPath } from './suiteNavigation'
 import { canNavigateInSuite } from './navigationGuard'
 import { useAuth } from '../../features/auth/context/AuthProvider'
@@ -43,6 +43,12 @@ export default function SuiteLayout() {
     return <nav aria-label="Áreas de Arias Suite" className="space-y-1 p-3">
       <Link to="/" onClick={follow} aria-current={location.pathname === '/' ? 'page' : undefined} className={'suite-area-link ' + (location.pathname === '/' ? 'suite-area-active' : '')}><Home size={21} aria-hidden="true" /><span>Inicio · Mis accesos</span></Link>
       {!hotelLoading && isPlatformAdmin && <Link to="/taller" onClick={follow} className="suite-area-link"><Wrench size={21} aria-hidden="true"/><span>Taller</span></Link>}
+      {!hotelLoading && isPlatformAdmin && <div className="space-y-1">
+        <p className="px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Administración</p>
+        <Link to="/users" onClick={follow} aria-current={location.pathname==='/users'?'page':undefined} className={'suite-area-link '+(location.pathname==='/users'?'suite-area-active':'')}><Users size={20} aria-hidden="true"/><span>Administración de usuarios</span></Link>
+        <Link to="/roles" onClick={follow} aria-current={location.pathname==='/roles'?'page':undefined} className={'suite-area-link '+(location.pathname==='/roles'?'suite-area-active':'')}><ShieldCheck size={20} aria-hidden="true"/><span>Roles y permisos</span></Link>
+        <Link to="/admin/accesos" onClick={follow} className="suite-area-link"><ClipboardList size={20} aria-hidden="true"/><span>Registro de accesos</span></Link>
+      </div>}
       <p className="px-3 pb-2 pt-5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Áreas de trabajo</p>
       {suiteAreas.map(area => <div key={area.id}>
         <Link to={area.href} onClick={follow} aria-current={location.pathname === area.href ? 'page' : undefined} className={'suite-area-link ' + (activeArea === area.id ? 'suite-area-active' : '')}>
