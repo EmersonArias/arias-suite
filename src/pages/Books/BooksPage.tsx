@@ -9,6 +9,7 @@ import {
   X,
   Settings,
   UserRound,
+  RefreshCw,
 } from 'lucide-react'
 import FullscreenButton from '../../shared/components/navigation/FullscreenButton'
 import HotelBrand from '../../shared/components/branding/HotelBrand'
@@ -224,6 +225,7 @@ export default function BooksPage() {
                 <HotelBrand hotel={hotel} hotels={hotels} canSwitch={isPlatformAdmin} onChange={setHotel} />
               </div>
               <div className="order-3 flex flex-wrap items-center justify-center gap-2 sm:order-2 sm:justify-self-end" role="group" aria-label="Herramientas de la aplicación">
+              <button type="button" onClick={() => window.location.reload()} className="arias-control-3d inline-flex h-10 items-center justify-center gap-2 rounded-full px-3 text-xs font-semibold" title="Actualizar la aplicación y sus datos" aria-label="Actualizar Arias Suite"><RefreshCw size={17} aria-hidden="true"/>Actualizar</button>
               <FullscreenButton />
               <button
                 type="button"

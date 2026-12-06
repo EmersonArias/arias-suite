@@ -1,5 +1,6 @@
 import { useEffect,useState } from 'react'
 import { Link } from 'react-router-dom'
+import { RefreshCw } from 'lucide-react'
 import { useHotelScope } from '../../../shared/context/HotelScopeContext'
 import { supabase } from '../../../lib/supabase'
 const priorities=['CRITICAL','HIGH','NORMAL','LOW'] as const
@@ -19,6 +20,7 @@ export default function WorkshopReviewPage(){
  const {isPlatformAdmin,loading,hotel}=useHotelScope()
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null)
  const [refresh,setRefresh]=useState(0)
+ const [refreshing,setRefreshing]=useState(false)
  const [pending,setPending]=useState<string|null>(null)
  useEffect(()=>{
   if(loading||!isPlatformAdmin||!hotel?.id)return
@@ -27,6 +29,7 @@ export default function WorkshopReviewPage(){
   async function load(){
    if(busy)return
    busy=true
+   if(active)setRefreshing(true)
    try{
     const [roster,...counts]=await Promise.all([
      supabase.from('staff_operators').select('id,display_name,linked_user_id').eq('hotel_id',hotelId).eq('active',true).order('display_name'),
@@ -38,7 +41,7 @@ export default function WorkshopReviewPage(){
     if(active)setSnapshot({hotelId,counts:Object.fromEntries(priorities.map((p,i)=>[p,counts[i].error?null:counts[i].count])),workers,workerCounts:Object.fromEntries(linked.map((id,i)=>[id,assigned[i].error?null:assigned[i].count])),rosterError:!!roster.error,updated:new Date().toLocaleTimeString('es-ES',{timeZone:'Europe/Madrid'})})
    }catch{
     if(active)setSnapshot({hotelId,counts:{},workers:[],workerCounts:{},rosterError:true,updated:''})
-   }finally{busy=false}
+   }finally{busy=false;if(active)setRefreshing(false)}
   }
   void load()
   const timer=window.setInterval(()=>void load(),60000)
@@ -48,11 +51,11 @@ export default function WorkshopReviewPage(){
  if(loading)return <main className="p-6">Comprobando permisos…</main>
  if(!isPlatformAdmin)return <main className="p-6"><p>Acceso al taller disponible actualmente para administración.</p><Link className={action} to="/">Volver a inicio</Link></main>
  return <div className="min-h-screen bg-slate-100 text-slate-900">
- <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-2"><button className={action} onClick={()=>{setPending(null);window.scrollTo(0,0)}}>Inicio del taller</button><strong>Arias Suite · Taller</strong><Link to="/" className={action}>Salir del taller</Link></header>
+ <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b bg-white px-4 py-2"><button className={action} onClick={()=>{setPending(null);window.scrollTo(0,0)}}>Inicio del taller</button><strong>Arias Suite · Taller</strong><div className="flex flex-wrap gap-2"><button type="button" className={action+" gap-2"} onClick={()=>window.location.reload()} title="Recargar la aplicación"><RefreshCw size={18} aria-hidden="true"/>Recargar aplicación</button><Link to="/" className={action}>Salir del taller</Link></div></header>
  <main className="mx-auto max-w-[1300px] space-y-4 p-4 sm:p-6">
  <h1 className="text-2xl font-bold">Centro de mantenimiento</h1>
  <p className="text-slate-600">{hotel?.name??'Selecciona un hotel'} · Consulta de Arias Suite</p>
- <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">{!hotel?'No hay hotel seleccionado.':!current?'Consultando datos…':current.updated?'Última consulta: '+current.updated:'No se pudo consultar la base de datos.'}</p><button className={action} onClick={()=>setRefresh(n=>n+1)}>Actualizar</button></div>
+ <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">{!hotel?'No hay hotel seleccionado.':!current?'Consultando datos…':current.updated?'Última consulta: '+current.updated:'No se pudo consultar la base de datos.'}</p><button className={action+" gap-2 disabled:opacity-60"} disabled={refreshing||!hotel} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={18} aria-hidden="true" className={refreshing?"animate-spin":""}/>{refreshing?"Actualizando…":"Actualizar datos"}</button></div>
  <h2 className="text-lg font-bold">Prioridades · órdenes abiertas de Arias Suite</h2>
  <div className="grid grid-cols-2 gap-2 md:grid-cols-4">{priorities.map(p=><Link key={p} className={'rounded-xl border p-3 text-center '+colors[p]} to={'/maintenance/tickets?priority='+p}><strong className="block text-3xl">{current?.counts[p]??'—'}</strong>{labels[p]}</Link>)}</div>
  <p className="text-sm text-slate-600">Estas cifras corresponden únicamente a las órdenes existentes en Arias Suite, no a los informes externos de Ticketing. Un guion indica que el dato no está disponible.</p>

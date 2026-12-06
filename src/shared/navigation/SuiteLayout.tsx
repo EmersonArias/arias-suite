@@ -1,17 +1,19 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Menu, X, Home, ChevronRight } from 'lucide-react'
+import { Menu, X, Home, ChevronRight, Wrench } from 'lucide-react'
 import { suiteAreas, suiteLinks, areaForPath, breadcrumbsForPath } from './suiteNavigation'
 import { canNavigateInSuite } from './navigationGuard'
 import { useAuth } from '../../features/auth/context/AuthProvider'
 import { isDemoUser } from '../../core/access/demoReadOnly'
 import { ariasAuth } from '../../core/auth/authService'
+import { useHotelScope } from '../context/HotelScopeContext'
 
 export default function SuiteLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const { session } = useAuth()
   const demo = isDemoUser(session?.user.id)
+  const { isPlatformAdmin, loading: hotelLoading } = useHotelScope()
   const activeArea = areaForPath(location.pathname)
   const crumbs = breadcrumbsForPath(location.pathname)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -40,6 +42,7 @@ export default function SuiteLayout() {
     </nav>
     return <nav aria-label="Áreas de Arias Suite" className="space-y-1 p-3">
       <Link to="/" onClick={follow} aria-current={location.pathname === '/' ? 'page' : undefined} className={'suite-area-link ' + (location.pathname === '/' ? 'suite-area-active' : '')}><Home size={21} aria-hidden="true" /><span>Inicio · Mis accesos</span></Link>
+      {!hotelLoading && isPlatformAdmin && <Link to="/taller" onClick={follow} className="suite-area-link"><Wrench size={21} aria-hidden="true"/><span>Taller</span></Link>}
       <p className="px-3 pb-2 pt-5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Áreas de trabajo</p>
       {suiteAreas.map(area => <div key={area.id}>
         <Link to={area.href} onClick={follow} aria-current={location.pathname === area.href ? 'page' : undefined} className={'suite-area-link ' + (activeArea === area.id ? 'suite-area-active' : '')}>
