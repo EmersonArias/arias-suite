@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { isWorkshopMode } from './shared/navigation/workshopMode'
 import SuiteLayout from './shared/navigation/SuiteLayout'
 import SuiteAreaPage from './shared/navigation/SuiteAreaPage'
 import LegacyRedirect from './shared/navigation/LegacyRedirect'
@@ -64,6 +65,7 @@ import GlobalEscapeNavigation from './shared/components/navigation/GlobalEscapeN
 
 
 
+const WorkshopSettingsPage = lazy(() => import('./features/maintenance/pages/WorkshopSettingsPage'))
 const WorkshopBoardPage = lazy(() => import('./features/maintenance/pages/WorkshopBoardPage'))
 const WorkshopDeliveriesPage = lazy(() => import('./features/maintenance/pages/WorkshopDeliveriesPage'))
 const TechnicalBooksRoute = lazy(() => import('./features/technicalbooks/TechnicalBooksRoute'))
@@ -122,6 +124,7 @@ export default function App() {
 const location = useLocation()
 const publicPath = ['/login', '/activate', '/forgot-password', '/update-password'].includes(location.pathname)
 const {session}=useAuth()
+if (isWorkshopMode() && session && !publicPath && ['/mi-horario','/fichaje'].includes(location.pathname) && !isDemoUser(session.user.id)) return <Navigate to="/" replace />
 if(isDemoUser(session?.user.id) && !publicPath && location.pathname!=='/planificador-horario')
   return <Navigate to="/planificador-horario" replace />
 return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNavigation />
@@ -186,6 +189,7 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route path="/maintenance/tickets" element={<MaintenanceWorkOrdersPage />} />
 <Route path="/maintenance/planning" element={<MaintenancePlanningPage />} />
 <Route path="/maintenance/pending" element={<MaintenancePendingPage />} />
+<Route path="/maintenance/configuration/terminal" element={<WorkshopSettingsPage />} />
 <Route path="/maintenance/pizarra" element={<WorkshopBoardPage />} />
 <Route path="/maintenance/entregas" element={<WorkshopDeliveriesPage />} />
 <Route path="/maintenance/pending/report" element={<MaintenancePendingReportPage />} />
