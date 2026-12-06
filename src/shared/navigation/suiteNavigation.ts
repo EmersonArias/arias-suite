@@ -13,6 +13,8 @@ export const suiteAreas: SuiteArea[] = [
   { id: 'documents', label: 'Documentación y auditoría', href: '/documentacion', description: 'Informes y consulta de evidencias e históricos.', icon: records + 'calibration.webp' },
 ]
 export const suiteLinks: SuiteLink[] = [
+  { id: 'workshop-board', label: 'Pizarra digital', href: '/maintenance/pizarra', description: 'Recordatorios, llamadas, materiales pendientes y avisos.', icon: icons + 'pending.webp', area: 'maintenance' },
+  { id: 'workshop-deliveries', label: 'Seguimiento de pedidos', href: '/maintenance/entregas', description: 'Estado de entregas y pedidos retrasados.', icon: icons + 'materials.webp', area: 'materials' },
   { id: 'correctives', label: 'Incidencias y correctivos', href: '/maintenance/tickets', description: 'Averías, solicitudes y actuaciones correctivas.', icon: records + 'daily.webp', area: 'maintenance' },
   { id: 'preventives', label: 'Preventivos', href: '/maintenance/preventivos', description: 'Planes recurrentes y ejecución de revisiones.', icon: icons + 'pam.webp', area: 'maintenance' },
   { id: 'projects', label: 'Proyectos y mejoras', href: '/maintenance/proyectos', description: 'Actuaciones puntuales con principio y final.', icon: icons + 'interventions.webp', area: 'maintenance' },
@@ -38,7 +40,7 @@ export const suiteLinks: SuiteLink[] = [
 ]
 export type HubId = 'maintenance' | 'preventives' | 'projects' | 'work' | 'people' | 'documents'
 export const hubs: Record<HubId, { title: string; description: string; href: string; parent: string; links: string[]; related?: string[] }> = {
-  maintenance: { title: 'Mantenimiento', description: 'Organiza el trabajo según su finalidad: resolver averías, prevenir fallos o realizar mejoras.', href: '/maintenance', parent: '/', links: ['correctives', 'preventives', 'projects'], related: ['work', 'interventions', 'history'] },
+  maintenance: { title: 'Mantenimiento', description: 'Organiza el trabajo según su finalidad: resolver averías, prevenir fallos o realizar mejoras.', href: '/maintenance', parent: '/', links: ['correctives', 'preventives', 'projects', 'workshop-board'], related: ['work', 'interventions', 'history'] },
   preventives: { title: 'Preventivos', description: 'Planes de mantenimiento, calendario de revisiones y seguimiento por habitación.', href: '/maintenance/preventivos', parent: '/maintenance', links: ['pam', 'preventive-calendar', 'fancoils'] },
   projects: { title: 'Proyectos y mejoras', description: 'Actuaciones puntuales del hotel. Cada proyecto mantiene su seguimiento e historial.', href: '/maintenance/proyectos', parent: '/maintenance', links: ['led'] },
   work: { title: 'Trabajos pendientes', description: 'Consulta el listado por ubicaciones, las incidencias o las revisiones pendientes. Los atrasados tienen sus propias vistas.', href: '/maintenance/trabajos', parent: '/maintenance', links: ['pending-list', 'corrective-pending', 'preventive-pending'], related: ['corrective-overdue', 'preventive-overdue', 'projects'] },
