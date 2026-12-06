@@ -5,7 +5,7 @@ import {
   CheckCircle2, ChevronRight, ClipboardList, ExternalLink, FileDown, Mail, Package,
   Pencil, Plus, RefreshCw, Search, ShoppingCart, SlidersHorizontal, X,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { validateMaterialDraft } from '../materialRequestValidation'
 import BrandLogo from '../../../shared/components/branding/BrandLogo'
 import { BackButton, HomeButton } from '../../../shared/components/navigation/NavigationButtons'
@@ -173,6 +173,7 @@ function emailStatusClass(status: RequestRecord['email_status']) {
 
 export default function MaterialsInventoryPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { hotel } = useHotelScope()
   const { session } = useAuth()
 
@@ -309,6 +310,23 @@ export default function MaterialsInventoryPage() {
   useEffect(() => {
     void loadData()
   }, [hotel?.id])
+
+  useEffect(() => {
+    const ids = (location.state as { workshopNoteIds?: unknown } | null)?.workshopNoteIds
+    if (!hotel?.id || !Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string')) return
+    let active = true
+    void supabase.from('workshop_notes').select('id,title,details').eq('hotel_id', hotel.id).eq('kind','MATERIAL').neq('status','DONE').in('id', ids.slice(0,30)).then(result => {
+      if (!active) return
+      if (result.error) { setError('No se pudieron importar las anotaciones de material.'); return }
+      const notes = result.data ?? []
+      if (!notes.length) return
+      setTab('request')
+      setDraftLines(notes.map(note=>({key:makeKey(),query:note.title,material_id:'',quantity:'1'})))
+      setRequestNotes(notes.map(note=>note.title+(note.details?' — '+note.details:'')).join('\n'))
+      setSuccess('Anotaciones importadas al borrador. Selecciona las referencias del catálogo y revisa cantidades antes de confirmar.')
+    })
+    return () => {active=false}
+  }, [hotel?.id, location.key])
 
   const providerById = useMemo(() => new Map(providers.map((provider) => [provider.id, provider])), [providers])
   const emailRecipientOptions = useMemo(() => {
