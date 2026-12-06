@@ -71,6 +71,7 @@ const RolesPage = lazy(() => import('./features/roles/pages/RolesPage'))
 const WorkshopReviewPage = lazy(() => import('./features/maintenance/pages/WorkshopReviewPage'))
 const LocalWorkshopPage = lazy(() => import('./features/maintenance/pages/LocalWorkshopPage'))
 const CloudWorkshopBoardPage = lazy(() => import('./features/maintenance/pages/CloudWorkshopBoardPage'))
+const CloudWorkshopLogPage = lazy(() => import('./features/maintenance/pages/CloudWorkshopLogPage'))
 const AccessLogPage = lazy(() => import('./features/accesslog/AccessLogPage'))
 const ReportsPage = lazy(() => import('./features/reports/pages/ReportsPage'))
 const AssetsPage = lazy(() => import('./features/registers/pages/AssetsPage'))
@@ -137,7 +138,8 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route path="/taller" element={<WorkshopReviewPage />} />
 <Route path="/taller/pizarra" element={<CloudWorkshopBoardPage />} />
 <Route path="/taller/pizarra-local" element={<LocalWorkshopPage kind="BOARD" />} />
-<Route path="/taller/bitacora" element={<LocalWorkshopPage kind="LOG" />} />
+<Route path="/taller/bitacora" element={<CloudWorkshopLogPage />} />
+<Route path="/taller/bitacora-local" element={<LocalWorkshopPage kind="LOG" />} />
 <Route element={<SuiteLayout />}><Route path="/" element={<BooksPage />} />
 <Route path="/users" element={<UsersPage />} />
 <Route path="/roles" element={<RolesPage />} />
