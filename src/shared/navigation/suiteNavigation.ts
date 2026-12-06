@@ -13,6 +13,7 @@ export const suiteAreas: SuiteArea[] = [
   { id: 'documents', label: 'Documentación y auditoría', href: '/documentacion', description: 'Informes y consulta de evidencias e históricos.', icon: records + 'calibration.webp' },
 ]
 export const suiteLinks: SuiteLink[] = [
+  { id: 'workshop-settings', label: 'Configurar terminal de taller', href: '/maintenance/configuration/terminal', description: 'Seleccionar módulos visibles en la pantalla compartida.', icon: icons + 'equipment.webp', area: 'maintenance' },
   { id: 'workshop-board', label: 'Pizarra digital', href: '/maintenance/pizarra', description: 'Recordatorios, llamadas, materiales pendientes y avisos.', icon: icons + 'pending.webp', area: 'maintenance' },
   { id: 'workshop-deliveries', label: 'Seguimiento de pedidos', href: '/maintenance/entregas', description: 'Estado de entregas y pedidos retrasados.', icon: icons + 'materials.webp', area: 'materials' },
   { id: 'correctives', label: 'Incidencias y correctivos', href: '/maintenance/tickets', description: 'Averías, solicitudes y actuaciones correctivas.', icon: records + 'daily.webp', area: 'maintenance' },
