@@ -65,6 +65,7 @@ import GlobalEscapeNavigation from './shared/components/navigation/GlobalEscapeN
 
 
 
+const TicketImportPreviewPage = lazy(() => import('./features/maintenance/pages/TicketImportPreviewPage'))
 const SessionControlPage = lazy(() => import('./features/users/pages/SessionControlPage'))
 const WorkshopMessagesPage = lazy(() => import('./features/maintenance/pages/WorkshopMessagesPage'))
 const WorkshopRoomsPage = lazy(() => import('./features/maintenance/pages/WorkshopRoomsPage'))
@@ -143,6 +144,7 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route path="/users" element={<UsersPage />} />
 <Route path="/roles" element={<RolesPage />} />
 <Route path="/admin/accesos" element={<AccessLogPage />} />
+<Route path="/admin/importar-tickets" element={<TicketImportPreviewPage />} />
 <Route path="/admin/sesiones" element={<SessionControlPage />} />
 <Route path="/profile" element={<MyProfilePage />} />
 <Route path="/reports" element={<ReportsPage />} />
