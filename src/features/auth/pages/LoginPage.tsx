@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, Keyboard } from 'lucide-react'
+import TouchKeyboard from '../components/TouchKeyboard'
 import { Link, useNavigate } from 'react-router-dom'
 import { ariasAuth } from '../../../core/auth/authService'
 import { supabase } from '../../../lib/supabase'
@@ -8,6 +9,8 @@ export default function LoginPage() {
   const navigate = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [keyboardField,setKeyboardField]=useState<'identifier'|'password'>('identifier')
+  const [keyboardOpen,setKeyboardOpen]=useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -84,6 +87,7 @@ export default function LoginPage() {
                 spellCheck={false}
                 required
                 value={identifier}
+                onFocus={()=>setKeyboardField('identifier')}
                 onChange={(event) => setIdentifier(event.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-50"
               />
@@ -101,6 +105,7 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   required
                   value={password}
+                  onFocus={()=>setKeyboardField('password')}
                   onChange={(event) => setPassword(event.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 pr-11 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-50"
                 />
@@ -116,6 +121,8 @@ export default function LoginPage() {
               </div>
             </label>
 
+            <button type="button" onClick={()=>setKeyboardOpen(v=>!v)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 font-semibold text-sky-900"><Keyboard size={20}/>{keyboardOpen?"Ocultar teclado táctil":"Teclado táctil"}</button>
+            {keyboardOpen&&<TouchKeyboard label={keyboardField==="identifier"?"Usuario":"Contraseña"} value={keyboardField==="identifier"?identifier:password} onChange={keyboardField==="identifier"?setIdentifier:setPassword} onClose={()=>setKeyboardOpen(false)}/>}
             {error && (
               <div
                 role="alert"
