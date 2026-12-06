@@ -365,6 +365,16 @@ export default function MaintenanceWorkOrdersPage() {
   useEffect(() => {
     if (loading) return
 
+    const worker = searchParams.get('worker')
+    if (worker) {
+      setTypeFilter('ALL')
+      setSearch('')
+      setStatusFilter('ALL')
+      setPriorityFilter('ALL')
+      setAssigneeFilter(worker)
+      setSearchParams({}, { replace: true })
+      return
+    }
     const summaryFilter = searchParams.get('summary')
     if (summaryFilter === 'PENDING' || summaryFilter === 'OVERDUE' || summaryFilter === 'URGENT' || summaryFilter === 'UNASSIGNED' || summaryFilter === 'IN_PROGRESS' || summaryFilter === 'IN_MANAGEMENT') {
       setTypeFilter('ALL')
