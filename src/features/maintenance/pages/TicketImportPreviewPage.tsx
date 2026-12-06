@@ -9,6 +9,7 @@ export default function TicketImportPreviewPage(){
  const [rows,setRows]=useState<ReportRow[]>([])
  const [mapping,setMapping]=useState<Record<string,string>>({})
  const [label,setLabel]=useState('')
+ const [selectedFile,setSelectedFile]=useState('')
  const [error,setError]=useState('')
  const [busy,setBusy]=useState(false)
  const [range,setRange]=useState<DateRange>('ALL')
@@ -27,11 +28,11 @@ export default function TicketImportPreviewPage(){
  const filtered=tickets.filter(t=>(!department||t.department===department)&&(!status||t.status===status)&&(range==='ALL'||(!!t[dateField]&&(!start||t[dateField]>=start)&&(!end||t[dateField]<=end))))
  const pages=Math.max(1,Math.ceil(filtered.length/50))
  const currentPage=Math.min(page,pages-1)
- function clear(){generation.current++;setRows([]);setMapping({});setLabel('');setError('');setBusy(false);setRange('ALL');setPage(0);setDepartment('');setStatus('');if(input.current)input.current.value=''}
+ function clear(){generation.current++;setRows([]);setMapping({});setLabel('');setSelectedFile('');setError('');setBusy(false);setRange('ALL');setPage(0);setDepartment('');setStatus('');if(input.current)input.current.value=''}
  function demo(){clear();setRows(parseTicketCsv(demoTicketCsv));setLabel('Datos ficticios');setAnchor('2026-12-06')}
  async function select(file:File|undefined){
   if(!file||!consent||!isPlatformAdmin)return
-  clear();const id=generation.current;setBusy(true)
+  clear();setSelectedFile(file.name);const id=generation.current;setBusy(true)
   try{const parsed=await readTicketPreview(file);if(id!==generation.current)return;setRows(parsed);setLabel('Archivo local de prueba')}
   catch(e){if(id===generation.current)setError(e instanceof Error?e.message:'No se pudo analizar el archivo.')}
   finally{if(id===generation.current)setBusy(false)}
@@ -43,8 +44,10 @@ export default function TicketImportPreviewPage(){
    <p className="font-semibold">Modo de prueba: no se almacenan ni sincronizan tickets.</p>
    <p>Usa únicamente archivos ficticios o autorizados y anonimizados. Los datos se mantienen en memoria de esta página y se eliminan al salir o limpiar. El archivo .atomsvc no contiene necesariamente datos y nunca se abre su URL.</p>
    <button type="button" className="rounded border px-4 py-2" onClick={demo}>Probar con datos ficticios</button>
-   <label className="flex items-start gap-2"><input type="checkbox" checked={consent} onChange={e=>{setConsent(e.target.checked);if(!e.target.checked)clear()}}/> Confirmo que el archivo es ficticio o está autorizado y anonimizado.</label>
-   <label className="block rounded border border-dashed p-4"><span className="block font-medium">Seleccionar archivo local (CSV o XML de datos)</span><input ref={input} type="file" accept=".csv,.xml,.atomsvc" disabled={!consent||busy} onChange={e=>void select(e.target.files?.[0])}/></label>
+   <label className="flex items-start gap-2"><input type="checkbox" checked={consent} onChange={e=>{setConsent(e.target.checked);if(!e.target.checked)clear()}}/> Confirmo que usaré datos de prueba o un archivo autorizado y anonimizado. La lectura se hace en este navegador; no se guardan ni se envían tickets.</label>
+   <label className="block rounded border border-dashed p-4"><span className="block font-medium">Abrir archivo local (CSV o XML con datos)</span><input ref={input} type="file" accept=".csv,.xml" disabled={!consent||busy} onChange={e=>void select(e.target.files?.[0])}/></label>
+   {selectedFile&&<p className="text-sm">Archivo seleccionado: {selectedFile}</p>}
+   <p className="text-sm text-slate-600">Excel: exporta el informe en CSV. La fuente .atomsvc no contiene los registros.</p>
    {busy&&<p role="status">Analizando localmente…</p>}{error&&<p role="alert" className="text-red-700">{error}</p>}
   </section>
   {label&&<section className="space-y-3 rounded-xl border bg-white p-4"><div className="flex flex-wrap justify-between"><h2 className="text-lg font-bold">{label}</h2><button className="underline" onClick={clear}>Limpiar datos</button></div>

@@ -33,3 +33,25 @@ test('fechas españolas, validación y periodos naturales',()=>{
  assert.equal(rows.filter(r=>r.date==='2026-12-06').length,1)
  assert.equal(rows.filter(r=>r.date>='2026-11-30'&&r.date<='2026-12-06').length,3)
 })
+
+test('encabezados internos SSRS y alias con zero o cero',()=>{
+ const rows=parseTicketCsv('TIC_Referencia,CAT_Nombre,SCA_Nombre,TIC_CreadoPor,TIC_FechaCreacion,TIC_EstadoDescripcion\nDEMO-1,Planta 14,1405,hsk.zero@example.invalid,06/12/2026,Asignado')
+ const items=listTickets(rows,{})
+ assert.equal(items[0].reference,'DEMO-1')
+ assert.equal(items[0].category,'Planta 14')
+ assert.equal(items[0].subcategory,'1405')
+ assert.equal(items[0].department,'Pisos')
+ assert.equal(items[0].date,'2026-12-06')
+ assert.equal(items[0].status,'Asignado')
+ assert.equal(inferDepartment('reception.zero@example.invalid'),'Recepción')
+ assert.equal(inferDepartment('support.hsk.zero@example.invalid'),'Supervisión de Pisos')
+ assert.equal(inferDepartment('cocina.cero@example.invalid'),'Cocina')
+})
+test('CSV con columna genérica SSRS y referencias reconocibles',()=>{
+ const rows=parseTicketCsv('Textbox1,TIC_CreadoPor,Estado\nM26-001234,pisos@example.invalid,Asignado\nM26-001235,pisos@example.invalid,Pendiente')
+ assert.equal(listTickets(rows,{})[0].reference,'M26-001234')
+ assert.equal(listTickets(rows,{}).length,2)
+})
+test('no adivina entre dos columnas con posibles referencias',()=>{
+ assert.throws(()=>parseTicketCsv('Textbox1,Textbox2\nM26-001234,M26-004567\nM26-001235,M26-004568'),/referencia/)
+})
