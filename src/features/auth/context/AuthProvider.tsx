@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AriasSession } from '../../../core/auth/authService'
 import { ariasAuth } from '../../../core/auth/authService'
+import { supabase } from '../../../lib/supabase'
 
 type AuthContextValue = {
   session: AriasSession | null
@@ -74,6 +75,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    if (!session?.user.id) return
+    let active = true
+    let checking = false
+    const userId = session.user.id
+    async function checkRevocation() {
+      if (!active || checking) return
+      checking = true
+      try {
+        const { data, error } = await supabase.rpc('arias_current_session_valid')
+        if (!active) return
+        if ((!error && data === false) || (error?.code === 'PT401' && error.message === 'ARIAS_SESSION_REVOKED')) {
+          const current = await ariasAuth.getSession()
+          if (!active || current.data?.user.id !== userId) return
+          await ariasAuth.signOut('local')
+          if (active) setSession(null)
+        }
+      } finally { checking = false }
+    }
+    void checkRevocation()
+    const timer = window.setInterval(() => void checkRevocation(), 30000)
+    const onVisible = () => { if (!document.hidden) void checkRevocation() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onVisible)
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('online', onVisible) }
+  }, [session?.user.id, session?.accessToken])
 
   const value = useMemo(() => ({ session, loading }), [session, loading])
 
