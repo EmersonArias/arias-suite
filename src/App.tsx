@@ -71,7 +71,6 @@ const RolesPage = lazy(() => import('./features/roles/pages/RolesPage'))
 const WorkshopReviewPage = lazy(() => import('./features/maintenance/pages/WorkshopReviewPage'))
 const WorkshopTerminalPage = lazy(() => import('./features/maintenance/pages/WorkshopTerminalPage'))
 const LocalWorkshopPage = lazy(() => import('./features/maintenance/pages/LocalWorkshopPage'))
-const CloudWorkshopBoardPage = lazy(() => import('./features/maintenance/pages/CloudWorkshopBoardPage'))
 const CloudWorkshopLogPage = lazy(() => import('./features/maintenance/pages/CloudWorkshopLogPage'))
 const AccessLogPage = lazy(() => import('./features/accesslog/AccessLogPage'))
 const ReportsPage = lazy(() => import('./features/reports/pages/ReportsPage'))
@@ -138,9 +137,10 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route element={<ProtectedRoute />}>
 <Route path="/taller" element={<WorkshopReviewPage />} />
 <Route path="/taller/terminal" element={<WorkshopTerminalPage />} />
-<Route path="/taller/pizarra" element={<CloudWorkshopBoardPage />} />
+<Route path="/taller/pizarra" element={<Navigate to="/taller" replace />} />
 <Route path="/taller/pizarra-local" element={<LocalWorkshopPage kind="BOARD" />} />
-<Route path="/taller/bitacora" element={<CloudWorkshopLogPage />} />
+<Route path="/taller/bitacora" element={<Navigate to="/taller/mensajes" replace />} />
+<Route path="/taller/mensajes" element={<CloudWorkshopLogPage />} />
 <Route path="/taller/bitacora-local" element={<LocalWorkshopPage kind="LOG" />} />
 <Route element={<SuiteLayout />}><Route path="/" element={<BooksPage />} />
 <Route path="/users" element={<UsersPage />} />

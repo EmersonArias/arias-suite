@@ -10,7 +10,8 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [keyboardField,setKeyboardField]=useState<'identifier'|'password'>('identifier')
-  const [keyboardOpen,setKeyboardOpen]=useState(false)
+  const [keyboardOpen,setKeyboardOpen]=useState(()=>new URLSearchParams(location.search).get('tpv')==='1')
+  const touchMode= new URLSearchParams(location.search).get('tpv')==='1'
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -55,7 +56,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10">
+    <main className={"min-h-screen bg-slate-50 px-4 py-10 "+(keyboardOpen?"pb-[50vh]":"")}>
       <div className="mx-auto flex min-h-[80vh] max-w-md items-center justify-center">
         <section className="w-full rounded-3xl border border-slate-200 bg-white p-7 shadow-[0_18px_45px_rgba(15,23,42,0.10)]">
           <div className="mb-8 text-center">
@@ -87,7 +88,7 @@ export default function LoginPage() {
                 spellCheck={false}
                 required
                 value={identifier}
-                onFocus={()=>setKeyboardField('identifier')}
+                onFocus={()=>{setKeyboardField('identifier');if(touchMode)setKeyboardOpen(true)}}
                 onChange={(event) => setIdentifier(event.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-50"
               />
@@ -105,7 +106,7 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   required
                   value={password}
-                  onFocus={()=>setKeyboardField('password')}
+                  onFocus={()=>{setKeyboardField('password');if(touchMode)setKeyboardOpen(true)}}
                   onChange={(event) => setPassword(event.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 pr-11 text-sm outline-none transition focus:border-sky-300 focus:ring-4 focus:ring-sky-50"
                 />

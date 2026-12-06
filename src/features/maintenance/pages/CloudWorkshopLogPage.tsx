@@ -10,8 +10,8 @@ const field='w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-9
 const priorities:Record<WorkshopPriority,string>={NORMAL:'Normal',HIGH:'Alta',CRITICAL:'Crítica'}
 const colors={NORMAL:'bg-slate-100 text-slate-700',HIGH:'bg-amber-100 text-amber-900',CRITICAL:'bg-red-100 text-red-900'}
 type Worker={id:string;display_name:string}
-type LogEntry={id:string;title:string;body:string;recipient_id:string|null;priority:WorkshopPriority;created_at:string}
-const cols='id,title,body,recipient_id,priority,created_at'
+type LogEntry={id:string;title:string;body:string;recipient_id:string|null;priority:WorkshopPriority;created_at:string;terminal_seen_at:string|null}
+const cols='id,title,body,recipient_id,priority,created_at,terminal_seen_at'
 const pageSize=15
 export default function CloudWorkshopLogPage(){
  const {hotel,loading,isPlatformAdmin}=useHotelScope()
@@ -75,14 +75,14 @@ function Log({hotelId,hotelName,userId}:{hotelId:string;hotelName:string;userId:
      if(existing.error||!existing.data||existing.data.title!==title.trim()||existing.data.body!==body.trim()||existing.data.recipient_id!==(assignee||null)||existing.data.priority!==priority)throw Error('Existe un guardado anterior con esa referencia. Actualiza el listado antes de volver a guardar.')
     }else throw Error('No se pudo confirmar el guardado. Revisa la conexión y los permisos; el mensaje no se borrará del formulario.')
    }
-   draftId.current=null;setTitle('');setBody('');setAssignee('');setPriority('NORMAL');setPage(0);setSearch('');setApplied('');setSaved('Mensaje guardado en la bitácora compartida.');setRefresh(n=>n+1)
+   draftId.current=null;setTitle('');setBody('');setAssignee('');setPriority('NORMAL');setPage(0);setSearch('');setApplied('');setSaved('Mensaje enviado al taller.');setRefresh(n=>n+1)
   }catch(e){setError(e instanceof Error?e.message:'No se pudo guardar el mensaje.')}
   finally{request.current=false;setSaving(false)}
  }
  const pages=Math.max(1,Math.ceil((total??0)/pageSize))
  return <main className="mx-auto max-w-[1300px] space-y-4 p-4 sm:p-6">
- <header className="flex flex-wrap items-center justify-between gap-2"><Link className={btn+' bg-white'} to="/taller"><ArrowLeft size={18}/>Volver al taller</Link><h1 className="flex items-center gap-2 text-2xl font-bold text-teal-900"><MessageSquare size={28}/>Bitácora del equipo</h1><button className={btn+' bg-white'} disabled={loading||saving} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={18}/>Actualizar</button></header>
- <div className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950"><div className="flex items-center gap-2 font-semibold"><Cloud size={18}/>Bitácora compartida · {hotelName}</div>Actualización automática cada 30 segundos. Guarda solo mensajes y avisos propios de mantenimiento autorizados, sin tickets corporativos ni información de huéspedes. {lastSync&&'Última consulta: '+lastSync}</div>
+ <header className="flex flex-wrap items-center justify-between gap-2"><Link className={btn+' bg-white'} to="/taller"><ArrowLeft size={18}/>Volver al taller</Link><h1 className="flex items-center gap-2 text-2xl font-bold text-teal-900"><MessageSquare size={28}/>Mensajes del equipo</h1><button className={btn+' bg-white'} disabled={loading||saving} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={18}/>Actualizar</button></header>
+ <div className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950"><div className="flex items-center gap-2 font-semibold"><Cloud size={18}/>Mensajes compartidos · {hotelName}</div>Actualización automática cada 30 segundos. La pizarra y el diario son locales del TPV. Guarda solo mensajes y avisos propios de mantenimiento autorizados, sin tickets corporativos ni información de huéspedes. {lastSync&&'Última consulta: '+lastSync}</div>
  {oldNotes!==0&&<div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><ShieldAlert size={18} className="inline mr-2"/>{oldNotes===null?'No se pudo comprobar el registro local anterior.':oldNotes+' anotaciones anteriores conservadas en este navegador; no se han enviado a la nube.'} <Link className="font-semibold underline" to="/taller/bitacora-local">Consultar anotaciones anteriores</Link></div>}
  {readingError&&<p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">{readingError}</p>}
  <div className="grid gap-4 lg:grid-cols-[minmax(260px,1fr)_minmax(0,2fr)]">
@@ -103,7 +103,7 @@ function Log({hotelId,hotelName,userId}:{hotelId:string;hotelName:string;userId:
  <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">Histórico de mensajes</h2><span className="text-sm text-slate-600">{total===null?'—':total} mensajes</span></div>
  <form onSubmit={e=>{e.preventDefault();setApplied(search.trim());setPage(0)}} className="flex items-center gap-2"><input aria-label="Buscar por asunto" placeholder="Buscar por asunto" className={field} value={search} onChange={e=>setSearch(e.target.value)}/><button className={btn} type="submit"><Search size={18}/>Buscar</button></form>
  {!entries.length&&<p className="rounded-lg bg-slate-50 p-4 text-slate-600">{loading?'Consultando…':available?'No hay mensajes en esta selección.':'Registro no disponible.'}</p>}
- <div className="max-h-[55vh] space-y-2 overflow-auto">{entries.map(x=><article key={x.id} className="rounded-lg border p-3"><div className="flex flex-wrap justify-between gap-2"><h3 className="flex items-center gap-2 font-bold"><MessageSquare size={17}/><span>{x.title}</span></h3><span className={'rounded px-2 py-1 text-xs font-medium '+colors[x.priority]}>{priorities[x.priority]}</span></div>{x.body&&<p className="mt-2 whitespace-pre-wrap break-words text-sm">{x.body}</p>}<div className="mt-2 flex flex-wrap gap-3 text-sm text-slate-600"><span className="inline-flex items-center gap-1"><UserRound size={15}/>{x.recipient_id?workers.find(w=>w.id===x.recipient_id)?.display_name??'Operario no disponible':'General'}</span><time dateTime={x.created_at}>{new Date(x.created_at).toLocaleString('es-ES')}</time></div></article>)}</div>
+ <div className="max-h-[55vh] space-y-2 overflow-auto">{entries.map(x=><article key={x.id} className="rounded-lg border p-3"><div className="flex flex-wrap justify-between gap-2"><h3 className="flex items-center gap-2 font-bold"><MessageSquare size={17}/><span>{x.title}</span></h3><span className={'rounded px-2 py-1 text-xs font-medium '+colors[x.priority]}>{priorities[x.priority]}</span></div>{x.body&&<p className="mt-2 whitespace-pre-wrap break-words text-sm">{x.body}</p>}<div className="mt-2 flex flex-wrap gap-3 text-sm text-slate-600"><span className="inline-flex items-center gap-1"><UserRound size={15}/>{x.recipient_id?workers.find(w=>w.id===x.recipient_id)?.display_name??'Operario no disponible':'General'}</span><time dateTime={x.created_at}>{new Date(x.created_at).toLocaleString('es-ES')}</time><span>{x.terminal_seen_at?'Visto en TPV: '+new Date(x.terminal_seen_at).toLocaleString('es-ES'):'Pendiente de confirmación en TPV'}</span></div></article>)}</div>
  <div className="flex flex-wrap items-center gap-2"><button className={btn} disabled={loading||page===0} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page+1} de {pages}</span><button className={btn} disabled={loading||page>=pages-1} onClick={()=>setPage(p=>p+1)}>Siguiente</button></div>
  </section>
  </div>

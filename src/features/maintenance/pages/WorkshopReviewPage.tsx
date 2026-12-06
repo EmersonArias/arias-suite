@@ -17,8 +17,7 @@ const realModules:{name:string;url:string;icon:WorkshopIconName;detail?:string}[
  {name:'Planificador horario',url:'/planificador-horario',icon:'calendar'},
  {name:'Trabajos pendientes',url:'/maintenance/pending',icon:'pending'},
  {name:'Materiales y peticiones',url:'/materials',icon:'materials'},
- {name:'Pizarra digital',url:'/taller/pizarra',icon:'board',detail:'Pizarra compartida'},
- {name:'Bitácora del equipo',url:'/taller/bitacora',icon:'log',detail:'Mensajes compartidos'}
+ {name:'Mensajes del equipo',url:'/taller/mensajes',icon:'log',detail:'Comunicación con el TPV'}
 ]
 const pendingModules=[{name:'Estado de habitaciones',detail:'Habitaciones por planta, incidencias propias de Arias Suite, prioridades y responsables. Pendiente de integrar y verificar.',icon:'rooms' as const},{name:'Seguimiento de pedidos',detail:'Solicitado, pedido, en transporte, retrasado, entrega parcial y recibido. Falta activar la tabla de seguimiento.',icon:'delivery' as const}]
 
