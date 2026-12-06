@@ -7,10 +7,59 @@ const aliases={
  subcategory:['subcategoria','subcategory'],
  source:['creadopor','createdby','origen','usuario'],
  status:['estado','estadodescripcion','status'],
- priority:['criticidad','prioridad','priority']
+ priority:['criticidad','prioridad','priority'],
+ created:['fechacreacion','fechadecreacion','fechaalta','fecha','createdat','createddate'],
+ changed:['fechaultimocambio','fechaultimoestado','fechaultimaactualizacion','updatedat'],
+ description:['ticdescripcion','descripcion','description']
 }
 function value(row:ReportRow,keys:string[]){return Object.entries(row).find(([k])=>keys.includes(norm(k)))?.[1]?.trim()??''}
 export function normalizeSender(s:string){return s.trim().toLowerCase()}
+export const departments=['Pisos','Supervisión de Pisos','Recepción','Dirección','Control de calidad','Cocina','Restauración','Spa','Mantenimiento','Otros']
+export function inferDepartment(sender:string){
+ const [local,domain='']=normalizeSender(sender).split('@')
+ const alias=local.replace(/[. _-]/g,'').replace(/0$/,'')
+ const known:Record<string,string>={calidad:'Control de calidad',cocina:'Cocina',hck:'Pisos',pisos:'Pisos',recepcion:'Recepción',gm:'Dirección',direccion:'Dirección',espacio:'Spa',spa:'Spa',supporthsk:'Supervisión de Pisos',supervisionpisos:'Supervisión de Pisos',restaurante:'Restauración',mantenimiento:'Mantenimiento'}
+ if(alias==='hsk'&&domain.startsWith('support.'))return 'Supervisión de Pisos'
+ return Object.hasOwn(known,alias)?known[alias]:'Sin identificar'
+}
+export function ticketDepartment(sender:string,mapping:Record<string,string>){
+ return sender&&Object.hasOwn(mapping,sender)?mapping[sender]:inferDepartment(sender)
+}
+export function parseReportDate(input:string){
+ const value=input.trim()
+ let y:number,m:number,d:number
+ const iso=value.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]|$)/)
+ const european=value.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:[T\s]|$)/)
+ if(iso){y=Number(iso[1]);m=Number(iso[2]);d=Number(iso[3])}
+ else if(european){d=Number(european[1]);m=Number(european[2]);y=Number(european[3])}
+ else return ''
+ const dt=new Date(Date.UTC(y,m-1,d))
+ return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d?dt.toISOString().slice(0,10):''
+}
+export type DateRange='ALL'|'DAY'|'WEEK'|'MONTH'|'CUSTOM'
+export function dateBounds(range:DateRange,anchor:string,start:string,end:string):[string,string]{
+ if(range==='ALL')return ['','']
+ if(range==='CUSTOM')return [start,end]
+ const valid=parseReportDate(anchor)
+ if(!valid)return ['','']
+ if(range==='DAY')return [valid,valid]
+ const dt=new Date(valid+'T00:00:00Z')
+ if(range==='WEEK'){
+  dt.setUTCDate(dt.getUTCDate()-((dt.getUTCDay()+6)%7))
+  const first=dt.toISOString().slice(0,10);dt.setUTCDate(dt.getUTCDate()+6)
+  return [first,dt.toISOString().slice(0,10)]
+ }
+ return [valid.slice(0,7)+'-01',new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,0)).toISOString().slice(0,10)]
+}
+export function listTickets(rows:ReportRow[],mapping:Record<string,string>){
+ const seen=new Set<string>()
+ return rows.flatMap(row=>{
+  const reference=value(row,aliases.reference)
+  if(!reference||seen.has(reference.toUpperCase()))return []
+  seen.add(reference.toUpperCase())
+  return [{reference,category:value(row,aliases.category),subcategory:value(row,aliases.subcategory),department:ticketDepartment(normalizeSender(value(row,aliases.source)),mapping),status:value(row,aliases.status)||'Sin estado',priority:value(row,aliases.priority)||'Sin criticidad',date:parseReportDate(value(row,aliases.created)),changed:parseReportDate(value(row,aliases.changed)),description:value(row,aliases.description)}]
+ })
+}
 export function summarizeReport(rows:ReportRow[],mapping:Record<string,string>){
  const refs=new Set<string>(),unknown=new Set<string>(),counts:Record<string,number>=Object.create(null)
  let duplicates=0,invalid=0
@@ -20,7 +69,7 @@ export function summarizeReport(rows:ReportRow[],mapping:Record<string,string>){
   if(refs.has(ref.toUpperCase())){duplicates++;continue}
   refs.add(ref.toUpperCase())
   const sender=normalizeSender(value(row,aliases.source))
-  const department=sender&&Object.hasOwn(mapping,sender)?mapping[sender]:'Sin identificar'
+  const department=ticketDepartment(sender,mapping)
   if(sender&&department==='Sin identificar')unknown.add(sender)
   counts[department]=(counts[department]??0)+1
  }
@@ -78,4 +127,4 @@ export async function readTicketPreview(file:File){
  if(encoding==='utf-8'&&input.includes('\uFFFD'))input=new TextDecoder('windows-1252').decode(bytes)
  return ext==='csv'?parseTicketCsv(input):parseTicketXml(input)
 }
-export const demoTicketCsv='Num Ticket,Categoría,Sub Categoría,Creado Por,Estado\nDEMO-001,Planta 14,1405,pisos@example.invalid,Pendiente\nDEMO-002,Planta 12,1203,recepcion@example.invalid,En curso\nDEMO-001,Planta 14,1405,pisos@example.invalid,Pendiente'
+export const demoTicketCsv='Num Ticket,Categoría,Sub Categoría,Creado Por,Fecha Creacion,Estado,Criticidad,TIC Descripción\nDEMO-001,Planta 14,1405,hck0@example.invalid,06/12/2026,Pendiente,Alta,Revisar grifo\nDEMO-002,Planta 12,1203,recepcion.0@example.invalid,05/12/2026,En curso,Media,Revisar iluminación\nDEMO-003,Cocina,Cocina,cocina0@example.invalid,01/12/2026,Pendiente,Baja,Revisar puerta\nDEMO-004,Planta 14,1406,hsk@support.example.invalid,25/11/2026,Cerrado,Media,Revisión de armario\nDEMO-001,Planta 14,1405,hck0@example.invalid,06/12/2026,Pendiente,Alta,Revisar grifo'
