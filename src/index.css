@@ -480,3 +480,15 @@ svg {
 .workshop-content :is(button,input,select) {min-height:44px;touch-action:manipulation;}
 .workshop-terminal :is(button,a,input,select):focus-visible {outline:3px solid #0d9488;outline-offset:2px;}
 @media print {.workshop-header {display:none!important;}}
+
+@media print {
+ body:has(.workshop-room-page) .suite-sidebar,body:has(.workshop-room-page) .suite-mobile-bar,body:has(.workshop-room-page) .suite-breadcrumbs,body:has(.workshop-room-page) .workshop-header,body:has(.workshop-room-page) .workshop-room-screen {display:none!important;}
+ body:has(.workshop-room-page) .suite-layout,body:has(.workshop-room-page) .suite-content,body:has(.workshop-room-page) .workshop-content{display:block!important;width:100%!important;margin:0!important;padding:0!important;overflow:visible!important;}
+ .workshop-room-print{display:block!important;color:black;background:white;font-size:10pt;}
+ .workshop-room-print h1{font-size:16pt;font-weight:bold;}
+ .workshop-room-print h2{font-size:12pt;font-weight:bold;margin:12pt 0 4pt;break-after:avoid;}
+ .workshop-room-print table{width:100%;border-collapse:collapse;}
+ .workshop-room-print td,.workshop-room-print th{border:1px solid #999;padding:4pt;text-align:left;vertical-align:top;}
+ .workshop-room-print tr{break-inside:avoid;}
+ .workshop-room-print thead{display:table-header-group;}
+}
