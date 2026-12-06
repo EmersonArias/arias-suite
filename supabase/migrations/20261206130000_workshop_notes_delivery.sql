@@ -99,4 +99,91 @@ grant select,insert,update on public.workshop_settings to authenticated;
 create policy workshop_settings_read on public.workshop_settings for select to authenticated using (public.has_hotel_permission(hotel_id,'maintenance.view'));
 create policy workshop_settings_insert on public.workshop_settings for insert to authenticated with check (public.has_hotel_permission(hotel_id,'maintenance.configure'));
 create policy workshop_settings_update on public.workshop_settings for update to authenticated using (public.has_hotel_permission(hotel_id,'maintenance.configure')) with check (public.has_hotel_permission(hotel_id,'maintenance.configure'));
+
+-- Recurring reminders, linked conditions and immutable note activity.
+alter table public.workshop_notes
+ add column repeat_days integer not null default 0 check(repeat_days between 0 and 365),
+ add column previous_note_id uuid references public.workshop_notes(id),
+ add column depends_on_id uuid,
+ add column updated_by uuid not null default auth.uid() references auth.users(id),
+ add constraint workshop_notes_recurrence_date check(repeat_days=0 or due_at is not null),
+ add constraint workshop_notes_hotel_id_id_unique unique(hotel_id,id),
+ add constraint workshop_notes_previous_unique unique(previous_note_id),
+ add constraint workshop_notes_no_self_dependency check(depends_on_id is distinct from id),
+ add constraint workshop_notes_shared_dependency check(depends_on_id is null or not private),
+ add constraint workshop_notes_dependency_fk foreign key(hotel_id,depends_on_id) references public.workshop_notes(hotel_id,id);
+create index workshop_notes_dependency_idx on public.workshop_notes(depends_on_id) where depends_on_id is not null;
+
+revoke insert,update on public.workshop_notes from authenticated;
+grant insert(hotel_id,title,details,kind,priority,due_at,condition_text,phone,assignee,private,status,repeat_days,depends_on_id) on public.workshop_notes to authenticated;
+grant update(title,details,kind,priority,due_at,condition_text,phone,assignee,private,status,repeat_days,depends_on_id) on public.workshop_notes to authenticated;
+
+create table public.workshop_note_events(
+ id bigint generated always as identity primary key,
+ note_id uuid not null references public.workshop_notes(id),
+ actor_id uuid references auth.users(id),
+ action text not null,
+ occurred_at timestamptz not null default now()
+);
+create index workshop_note_events_note_idx on public.workshop_note_events(note_id,occurred_at desc);
+alter table public.workshop_note_events enable row level security;
+revoke all on public.workshop_note_events from public,anon,authenticated;
+grant select on public.workshop_note_events to authenticated;
+create policy workshop_note_events_read on public.workshop_note_events for select to authenticated using (
+ exists(select 1 from public.workshop_notes n where n.id=note_id)
+);
+
+create function public.workshop_condition_guard() returns trigger language plpgsql set search_path=pg_catalog,public as $
+declare event_row public.workshop_notes%rowtype;
+begin
+ if tg_op='UPDATE' then
+   if new.previous_note_id is distinct from old.previous_note_id then raise exception 'Immutable recurrence origin'; end if;
+   if (new.private or new.kind not in ('SCHEDULED','EXTERNAL') or new.depends_on_id is not null)
+      and exists(select 1 from public.workshop_notes n where n.depends_on_id=old.id) then
+      raise exception 'Remove linked tasks before changing the event type or privacy';
+   end if;
+ end if;
+ new.updated_by=auth.uid();
+ if new.depends_on_id is not null then
+   select * into event_row from public.workshop_notes n where n.id=new.depends_on_id and n.hotel_id=new.hotel_id;
+   if not found or event_row.private or event_row.kind not in ('SCHEDULED','EXTERNAL') or event_row.depends_on_id is not null then
+      raise exception 'Choose a shared scheduled event in the same hotel';
+   end if;
+   if new.status <> 'DONE' then
+     if event_row.status='DONE' then new.status='OPEN'; else new.status='WAITING'; end if;
+   elsif event_row.status<>'DONE' then
+     raise exception 'Complete the linked event before closing its task';
+   end if;
+ end if;
+ return new;
+end $;
+create trigger workshop_condition_guard before insert or update on public.workshop_notes for each row execute function public.workshop_condition_guard();
+revoke all on function public.workshop_condition_guard() from public,anon,authenticated;
+
+-- Trigger-only privileged function: records audit and generates one next occurrence,
+-- preserving the original owner. No callable public RPC is added.
+create function workshop_private.note_after_change() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $
+declare actor uuid:=auth.uid();
+begin
+ if actor is null then raise exception 'Authenticated actor required'; end if;
+ if tg_op='INSERT' then
+   insert into public.workshop_note_events(note_id,actor_id,action) values(new.id,actor,'CREATED');
+   return new;
+ end if;
+ insert into public.workshop_note_events(note_id,actor_id,action) values(new.id,actor,case when old.status is distinct from new.status then new.status else 'EDITED' end);
+ if old.status<>'DONE' and new.status='DONE' then
+   if not public.has_hotel_permission(new.hotel_id,'maintenance.update') then raise exception 'Not authorized'; end if;
+   update public.workshop_notes set status='OPEN' where hotel_id=new.hotel_id and depends_on_id=new.id and status='WAITING' and not private;
+   if new.repeat_days>0 and new.due_at is not null then
+     insert into public.workshop_notes(hotel_id,created_by,title,details,kind,priority,due_at,condition_text,phone,assignee,private,status,repeat_days,previous_note_id,depends_on_id)
+     values(new.hotel_id,new.created_by,new.title,new.details,new.kind,new.priority,
+      ((new.due_at at time zone 'Europe/Madrid')+make_interval(days=>new.repeat_days)) at time zone 'Europe/Madrid',
+      new.condition_text,new.phone,new.assignee,new.private,case when new.condition_text<>'' then 'WAITING' else 'OPEN' end,new.repeat_days,new.id,null)
+     on conflict(previous_note_id) do nothing;
+   end if;
+ end if;
+ return new;
+end $;
+revoke all on function workshop_private.note_after_change() from public,anon,authenticated;
+create trigger workshop_note_after_change after insert or update on public.workshop_notes for each row execute function workshop_private.note_after_change();
 commit;
