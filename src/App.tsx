@@ -134,6 +134,7 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route path="/fichaje" element={<StaffClockPage />} />
 <Route element={<ProtectedRoute />}>
 <Route path="/taller" element={<WorkshopReviewPage />} />
+<Route path="/taller/tickets" element={<TicketImportPreviewPage />} />
 <Route element={<SuiteLayout />}><Route path="/" element={<BooksPage />} />
 <Route path="/users" element={<UsersPage />} />
 <Route path="/roles" element={<RolesPage />} />

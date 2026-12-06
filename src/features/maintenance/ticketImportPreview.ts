@@ -40,13 +40,14 @@ export function parseReportDate(input:string){
  const dt=new Date(Date.UTC(y,m-1,d))
  return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d?dt.toISOString().slice(0,10):''
 }
-export type DateRange='ALL'|'DAY'|'WEEK'|'MONTH'|'CUSTOM'
+export type DateRange='ALL'|'DAY'|'WEEK'|'MONTH'|'YEAR'|'CUSTOM'
 export function dateBounds(range:DateRange,anchor:string,start:string,end:string):[string,string]{
  if(range==='ALL')return ['','']
  if(range==='CUSTOM')return [start,end]
  const valid=parseReportDate(anchor)
  if(!valid)return ['','']
  if(range==='DAY')return [valid,valid]
+ if(range==='YEAR')return [valid.slice(0,4)+'-01-01',valid.slice(0,4)+'-12-31']
  const dt=new Date(valid+'T00:00:00Z')
  if(range==='WEEK'){
   dt.setUTCDate(dt.getUTCDate()-((dt.getUTCDay()+6)%7))
