@@ -66,6 +66,7 @@ import GlobalEscapeNavigation from './shared/components/navigation/GlobalEscapeN
 
 
 const SessionControlPage = lazy(() => import('./features/users/pages/SessionControlPage'))
+const WorkshopMessagesPage = lazy(() => import('./features/maintenance/pages/WorkshopMessagesPage'))
 const WorkshopRoomsPage = lazy(() => import('./features/maintenance/pages/WorkshopRoomsPage'))
 const WorkshopSettingsPage = lazy(() => import('./features/maintenance/pages/WorkshopSettingsPage'))
 const WorkshopBoardPage = lazy(() => import('./features/maintenance/pages/WorkshopBoardPage'))
@@ -193,6 +194,7 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route path="/maintenance/planning" element={<MaintenancePlanningPage />} />
 <Route path="/maintenance/pending" element={<MaintenancePendingPage />} />
 <Route path="/maintenance/configuration/terminal" element={<WorkshopSettingsPage />} />
+<Route path="/maintenance/bitacora" element={<WorkshopMessagesPage />} />
 <Route path="/maintenance/habitaciones" element={<WorkshopRoomsPage />} />
 <Route path="/maintenance/pizarra" element={<WorkshopBoardPage />} />
 <Route path="/maintenance/entregas" element={<WorkshopDeliveriesPage />} />
