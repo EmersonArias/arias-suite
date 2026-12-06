@@ -365,6 +365,16 @@ export default function MaintenanceWorkOrdersPage() {
   useEffect(() => {
     if (loading) return
 
+    const priority = searchParams.get('priority')
+    if (priority === 'CRITICAL' || priority === 'HIGH' || priority === 'NORMAL' || priority === 'LOW') {
+      setTypeFilter('ALL')
+      setSearch('')
+      setStatusFilter('ALL')
+      setPriorityFilter(priority)
+      setAssigneeFilter('ALL')
+      setSearchParams({}, { replace: true })
+      return
+    }
     const worker = searchParams.get('worker')
     if (worker) {
       setTypeFilter('ALL')
