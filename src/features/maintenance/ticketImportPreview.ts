@@ -2,23 +2,24 @@
 export type ReportRow = Record<string,string>
 const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
 const aliases={
- reference:['numticket','numeroticket','referencia','ticket','idticket'],
- category:['categoria','category'],
- subcategory:['subcategoria','subcategory'],
- source:['creadopor','createdby','origen','usuario'],
- status:['estado','estadodescripcion','status'],
+ reference:['numticket','numeroticket','referencia','ticket','idticket','numerodeticket','numdeticket','ticketnumero','ticketreference','ticketnumber','nroticket','noticket','numerotique','ticnumero','ticnumticket','ticreferencia','ticnumeroticket'],
+ category:['categoria','category','catnombre','nombrecategoria','categorianombre','catanombre'],
+ subcategory:['subcategoria','subcategory','scanombre','nombresubcategoria','subcategorianombre'],
+ source:['creadopor','createdby','origen','usuario','usuariocreador','emailcreador','creadoporemail'],
+ status:['estado','estadodescripcion','descripcionestado','status','nombreestado','estnombre'],
  priority:['criticidad','prioridad','priority'],
  created:['fechacreacion','fechadecreacion','fechaalta','fecha','createdat','createddate'],
  changed:['fechaultimocambio','fechaultimoestado','fechaultimaactualizacion','updatedat'],
  description:['ticdescripcion','descripcion','description']
 }
-function value(row:ReportRow,keys:string[]){return Object.entries(row).find(([k])=>keys.includes(norm(k)))?.[1]?.trim()??''}
+function headerMatches(header:string,keys:string[]){const n=norm(header);return keys.includes(n)||(['tic','ticket','tblticket'].some(prefix=>n.startsWith(prefix)&&keys.includes(n.slice(prefix.length))))}
+function value(row:ReportRow,keys:string[]){return Object.entries(row).find(([k])=>headerMatches(k,keys))?.[1]?.trim()??''}
 export function normalizeSender(s:string){return s.trim().toLowerCase()}
 export const departments=['Pisos','Supervisión de Pisos','Recepción','Dirección','Control de calidad','Cocina','Restauración','Spa','Mantenimiento','Otros']
 export function inferDepartment(sender:string){
  const [local,domain='']=normalizeSender(sender).split('@')
- const alias=local.replace(/[. _-]/g,'').replace(/0$/,'')
- const known:Record<string,string>={calidad:'Control de calidad',cocina:'Cocina',hck:'Pisos',pisos:'Pisos',recepcion:'Recepción',gm:'Dirección',direccion:'Dirección',espacio:'Spa',spa:'Spa',supporthsk:'Supervisión de Pisos',supervisionpisos:'Supervisión de Pisos',restaurante:'Restauración',mantenimiento:'Mantenimiento'}
+ const alias=local.replace(/[. _-]/g,'').replace(/(?:zero|cero|0)$/,'')
+ const known:Record<string,string>={calidad:'Control de calidad',cocina:'Cocina',hck:'Pisos',hsk:'Pisos',pisos:'Pisos',recepcion:'Recepción',reception:'Recepción',gm:'Dirección',direccion:'Dirección',espacio:'Spa',spa:'Spa',supporthsk:'Supervisión de Pisos',supervisionpisos:'Supervisión de Pisos',restaurante:'Restauración',mantenimiento:'Mantenimiento'}
  if(alias==='hsk'&&domain.startsWith('support.'))return 'Supervisión de Pisos'
  return Object.hasOwn(known,alias)?known[alias]:'Sin identificar'
 }
@@ -93,13 +94,34 @@ export function parseTicketCsv(input:string):ReportRow[]{
  for(const sep of [',',';','\t']){
   let grid:string[][]
   try{grid=tokenize(input,sep)}catch{continue}
-  const index=grid.slice(0,20).findIndex(r=>r.some(h=>aliases.reference.includes(norm(h)))&&r.length>=2)
+  const index=grid.slice(0,40).findIndex(r=>r.some(h=>headerMatches(h,aliases.reference))&&r.length>=2)
   if(index<0)continue
   const headers=grid[index].map(h=>h.trim())
   if(new Set(headers.map(norm)).size!==headers.length)throw Error('Hay encabezados duplicados en el informe.')
   return grid.slice(index+1).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??''])))
  }
- throw Error('No se encuentra una columna de referencia o número de ticket. Exporta el informe en CSV.')
+ // Some SSRS exports use generic Textbox names rather than visible captions.
+ // Infer a reference only when exactly one column matches a known ticket pattern.
+ for(const sep of [',',';','\t']){
+  let grid:string[][]
+  try{grid=tokenize(input,sep)}catch{continue}
+  for(let i=0;i<Math.min(grid.length-1,40);i++){
+   const headers=grid[i].map(h=>h.trim())
+   if(headers.length<2||new Set(headers.map(norm)).size!==headers.length)continue
+   const samples=grid.slice(i+1,i+21).filter(row=>row.length===headers.length)
+   if(!samples.length)continue
+   const candidates=headers.map((_,col)=>col).filter(col=>{
+    const values=samples.map(row=>row[col]?.trim()).filter(Boolean)
+    return values.length>=2&&values.every(v=>/^[A-Z]{1,5}\d{2,4}-\d{3,12}$/i.test(v))
+   })
+   if(candidates.length!==1)continue
+   const col=candidates[0]
+   if(/^[A-Z]{1,5}\d{2,4}-\d{3,12}$/i.test(headers[col]))continue
+   headers[col]='Referencia'
+   return grid.slice(i+1).filter(row=>row.length===headers.length).map(row=>Object.fromEntries(headers.map((h,j)=>[h,row[j]??''])))
+  }
+ }
+ throw Error('No se reconoce la columna de referencia. Comprueba los encabezados del CSV en el Bloc de notas. Solo necesitamos los nombres de las columnas, no las filas de datos.')
 }
 export function parseTicketXml(input:string):ReportRow[]{
  if(/<!DOCTYPE|<!ENTITY/i.test(input))throw Error('XML con declaración externa no admitido.')
