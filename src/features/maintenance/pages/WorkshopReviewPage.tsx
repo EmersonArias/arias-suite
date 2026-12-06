@@ -17,7 +17,7 @@ const realModules:{name:string;url:string;icon:LucideIcon;color:string;detail?:s
  {name:'Planificador horario',url:'/planificador-horario',icon:CalendarDays,color:'text-violet-700'},
  {name:'Trabajos pendientes',url:'/maintenance/pending',icon:ClipboardList,color:'text-orange-700'},
  {name:'Materiales y peticiones',url:'/materials',icon:Package,color:'text-emerald-700'},
- {name:'Pizarra digital',url:'/taller/pizarra',icon:LayoutGrid,color:'text-teal-700',detail:'Anotaciones locales'},
+ {name:'Pizarra digital',url:'/taller/pizarra',icon:LayoutGrid,color:'text-teal-700',detail:'Pizarra compartida'},
  {name:'Bitácora del equipo',url:'/taller/bitacora',icon:MessageSquare,color:'text-sky-700',detail:'Histórico local'}
 ]
 const pendingModules=[{name:'Estado de habitaciones',detail:'Mapa de incidencias e histórico pendientes de activación.',icon:BedDouble},{name:'Seguimiento de pedidos',detail:'Pendiente de activación.',icon:Truck}]
