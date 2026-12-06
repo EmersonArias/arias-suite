@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useHotelScope } from '../context/HotelScopeContext'
+import { priorities,priorityClasses,priorityLabels } from '../../features/maintenance/workshopRooms'
 import { supabase } from '../../lib/supabase'
 type Worker={id:string;display_name:string;linked_user_id:string|null}
 type Order={id:string;assigned_user_id:string|null;priority:string;scheduled_date:string|null}
@@ -41,6 +42,7 @@ export default function WorkshopDashboard({enabled}:{enabled:string[]}){
   {!data&&<p role="status">Cargando trabajos…</p>}
   {data?.error&&<p role="alert">{data.error}</p>}
   {data&&!data.error&&<>
+   {ordersEnabled&&<div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{priorities.map(p=><Link key={p} to={'/maintenance/tickets?priority='+p} className={'rounded-xl border p-3 text-center '+priorityClasses[p]}><strong className="block text-2xl">{data.orders.filter(o=>o.priority===p).length}</strong>{priorityLabels[p]}</Link>)}</div>}
    <div className="workshop-grid">
     {ordersEnabled&&<><Link className="workshop-tile flex-col" to="/maintenance/tickets">Trabajos abiertos <strong>{data.orders.length}</strong></Link><Link className="workshop-tile flex-col" to="/maintenance/tickets?summary=UNASSIGNED">Sin asignar <strong>{data.orders.filter(o=>!o.assigned_user_id).length}</strong></Link></>}
     {boardEnabled&&<Link className="workshop-tile flex-col" to="/maintenance/pizarra">Pizarra general <strong>{data.notes.length}</strong></Link>}
