@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { parseWorkshopSpeech } from '../workshopDictation'
 import { isWorkshopMode } from '../../../shared/navigation/workshopMode'
 import { useHotelScope } from '../../../shared/context/HotelScopeContext'
 import { supabase } from '../../../lib/supabase'
@@ -80,7 +81,7 @@ export default function WorkshopBoardPage(){
   if(!window.confirm('El navegador puede enviar el audio a su servicio de reconocimiento. No dictes datos confidenciales. ¿Continuar?'))return
   try{
    const rec=new Speech();voice.current=rec;rec.lang='es-ES';rec.interimResults=false
-   rec.onresult=e=>{const phrase=Array.from(e.results).map(r=>r[0].transcript).join(' ');setDraft(d=>({...d,title:(d.title+' '+phrase).trim().slice(0,300)}))}
+   rec.onresult=e=>{const phrase=Array.from(e.results).map(r=>r[0].transcript).join(' ');setDraft(d=>{const parsed=parseWorkshopSpeech((d.title+' '+phrase).trim(),workers);return {...d,...parsed,details:parsed.details||d.details,assignee:parsed.assignee||d.assignee,phone:parsed.phone||d.phone,condition_text:parsed.condition_text||d.condition_text,due_at:parsed.due_at||d.due_at}})}
    rec.onerror=()=>{setError('No se pudo reconocer la voz. Comprueba el micrófono y sus permisos.');setListening(false)}
    rec.onend=()=>setListening(false);rec.start();setListening(true)
   }catch{setError('No se pudo iniciar el micrófono.')}
