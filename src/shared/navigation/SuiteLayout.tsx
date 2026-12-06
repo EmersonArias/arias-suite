@@ -1,3 +1,4 @@
+import WorkshopDashboard from './WorkshopDashboard'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Menu, X, Home, ChevronRight } from 'lucide-react'
@@ -71,7 +72,7 @@ export default function SuiteLayout() {
     if (!home && !modules.some(m => location.pathname === m.href || location.pathname.startsWith(m.href + '/'))) return <Navigate to="/" replace />
     return <div className="workshop-terminal">
       <header className="workshop-header"><Link to="/" onClick={follow} className="workshop-action"><Home size={24}/> Inicio</Link><strong>Arias Suite · Taller</strong><button className="workshop-action" onClick={()=>void ariasAuth.signOut().then(()=>navigate('/login',{replace:true}))}>Cerrar sesión</button></header>
-      {home ? <main className="workshop-home"><h1>Centro de mantenimiento</h1><div className="workshop-grid">{modules.map(m=><Link className="workshop-tile" key={m.href} to={m.href} onClick={follow}>{m.label}</Link>)}</div></main> : <main id="suite-content" ref={content} tabIndex={-1} className="workshop-content"><Outlet/></main>}
+      {home ? <main className="workshop-home"><h1>Centro de mantenimiento</h1><div className="workshop-grid">{modules.map(m=><Link className="workshop-tile" key={m.href} to={m.href} onClick={follow}>{m.label}</Link>)}</div><WorkshopDashboard /></main> : <main id="suite-content" ref={content} tabIndex={-1} className="workshop-content"><Outlet/></main>}
     </div>
   }
   return <div className="suite-layout">
