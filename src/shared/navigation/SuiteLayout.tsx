@@ -1,5 +1,5 @@
-import { useEffect, useRef, type MouseEvent } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Menu, X, Home, ChevronRight } from 'lucide-react'
 import { suiteAreas, suiteLinks, areaForPath, breadcrumbsForPath } from './suiteNavigation'
 import { canNavigateInSuite } from './navigationGuard'
@@ -17,6 +17,12 @@ export default function SuiteLayout() {
   const dialog = useRef<HTMLDialogElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const previousPath = useRef(location.pathname)
+  const [terminal] = useState(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get('terminal') === 'taller') sessionStorage.setItem('arias.workshop.view', '1')
+      return sessionStorage.getItem('arias.workshop.view') === '1'
+    } catch { return false }
+  })
   useEffect(() => {
     dialog.current?.close()
     if (previousPath.current !== location.pathname) content.current?.focus({ preventScroll: true })
@@ -50,6 +56,23 @@ export default function SuiteLayout() {
         </div>}
       </div>)}
     </nav>
+  }
+  if (terminal && !demo) {
+    const modules = [
+      { label: 'LED de armario', href: '/maintenance/proyectos/led-armario' },
+      { label: 'Preventivos fancoil', href: '/maintenance/preventivos/fancoils' },
+      { label: 'Registros técnicos', href: '/registros-tecnicos' },
+      { label: 'Planificador horario', href: '/planificador-horario' },
+      { label: 'Trabajos pendientes', href: '/maintenance/pending' },
+      { label: 'Órdenes de trabajo', href: '/maintenance/tickets' },
+      { label: 'Materiales y pedidos', href: '/materials' },
+    ]
+    const home = location.pathname === '/'
+    if (!home && !modules.some(m => location.pathname === m.href || location.pathname.startsWith(m.href + '/'))) return <Navigate to="/" replace />
+    return <div className="workshop-terminal">
+      <header className="workshop-header"><Link to="/" onClick={follow} className="workshop-action"><Home size={24}/> Inicio</Link><strong>Arias Suite · Taller</strong><button className="workshop-action" onClick={()=>void ariasAuth.signOut().then(()=>navigate('/login',{replace:true}))}>Cerrar sesión</button></header>
+      {home ? <main className="workshop-home"><h1>Centro de mantenimiento</h1><div className="workshop-grid">{modules.map(m=><Link className="workshop-tile" key={m.href} to={m.href} onClick={follow}>{m.label}</Link>)}</div></main> : <main id="suite-content" ref={content} tabIndex={-1} className="workshop-content"><Outlet/></main>}
+    </div>
   }
   return <div className="suite-layout">
     <a href="#suite-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-[100] focus:rounded-lg focus:bg-white focus:p-3">Ir al contenido</a>
