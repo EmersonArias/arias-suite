@@ -71,20 +71,20 @@ revoke all on schema workshop_private from public,anon,authenticated;
 grant usage on schema workshop_private to authenticated;
 create function workshop_private.roster(target_hotel_id uuid)
 returns table(id uuid, display_name text, linked_user_id uuid)
-language sql stable security definer set search_path=pg_catalog,public as $
+language sql stable security definer set search_path=pg_catalog,public as $$
  select s.id,s.display_name,s.linked_user_id from public.staff_operators s
  where s.hotel_id=target_hotel_id and s.active
  and auth.uid() is not null
  and public.has_hotel_permission(target_hotel_id,'maintenance.view')
  order by s.display_name,s.id
-$;
+$$;
 revoke all on function workshop_private.roster(uuid) from public,anon,authenticated;
 grant execute on function workshop_private.roster(uuid) to authenticated;
 create function public.workshop_roster(target_hotel_id uuid)
 returns table(id uuid, display_name text, linked_user_id uuid)
-language sql stable security invoker set search_path=pg_catalog,public as $
+language sql stable security invoker set search_path=pg_catalog,public as $$
  select * from workshop_private.roster(target_hotel_id)
-$;
+$$;
 revoke all on function public.workshop_roster(uuid) from public,anon,authenticated;
 grant execute on function public.workshop_roster(uuid) to authenticated;
 create table public.workshop_settings(
@@ -133,7 +133,7 @@ create policy workshop_note_events_read on public.workshop_note_events for selec
  exists(select 1 from public.workshop_notes n where n.id=note_id)
 );
 
-create function public.workshop_condition_guard() returns trigger language plpgsql set search_path=pg_catalog,public as $
+create function public.workshop_condition_guard() returns trigger language plpgsql set search_path=pg_catalog,public as $$
 declare event_row public.workshop_notes%rowtype;
 begin
  if tg_op='UPDATE' then
@@ -156,13 +156,13 @@ begin
    end if;
  end if;
  return new;
-end $;
+end $$;
 create trigger workshop_condition_guard before insert or update on public.workshop_notes for each row execute function public.workshop_condition_guard();
 revoke all on function public.workshop_condition_guard() from public,anon,authenticated;
 
 -- Trigger-only privileged function: records audit and generates one next occurrence,
 -- preserving the original owner. No callable public RPC is added.
-create function workshop_private.note_after_change() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $
+create function workshop_private.note_after_change() returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
 declare actor uuid:=auth.uid();
 begin
  if actor is null then raise exception 'Authenticated actor required'; end if;
@@ -183,7 +183,7 @@ begin
    end if;
  end if;
  return new;
-end $;
+end $$;
 revoke all on function workshop_private.note_after_change() from public,anon,authenticated;
 create trigger workshop_note_after_change after insert or update on public.workshop_notes for each row execute function workshop_private.note_after_change();
 commit;
