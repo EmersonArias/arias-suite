@@ -120,8 +120,6 @@ const StaffClockAdminPage = lazy(() => import('./features/staff/pages/StaffClock
 
 export default function App() {
 const location = useLocation()
-// Preserve the explicitly requested workshop view through login redirects.
-try { if (new URLSearchParams(location.search).get('terminal') === 'taller') sessionStorage.setItem('arias.workshop.view','1') } catch { /* storage unavailable */ }
 const publicPath = ['/login', '/activate', '/forgot-password', '/update-password'].includes(location.pathname)
 const {session}=useAuth()
 if(isDemoUser(session?.user.id) && !publicPath && location.pathname!=='/planificador-horario')
