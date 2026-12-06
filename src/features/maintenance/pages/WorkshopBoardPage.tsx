@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { isWorkshopMode } from '../../../shared/navigation/workshopMode'
 import { useHotelScope } from '../../../shared/context/HotelScopeContext'
 import { supabase } from '../../../lib/supabase'
 import { useAuth } from '../../auth/context/AuthProvider'
@@ -16,6 +17,8 @@ const urgency=(n:Note)=>n.status==='DONE'?'Completado':n.due_at&&new Date(n.due_
 export default function WorkshopBoardPage(){
  const {hotel}=useHotelScope()
  const {session}=useAuth()
+ const [params]=useSearchParams()
+ const terminal=isWorkshopMode()
  const [notes,setNotes]=useState<Note[]>([])
  const [workers,setWorkers]=useState<string[]>([])
  const [draft,setDraft]=useState<Draft>(empty)
@@ -23,7 +26,7 @@ export default function WorkshopBoardPage(){
  const [form,setForm]=useState(false)
  const [history,setHistory]=useState(false)
  const [filter,setFilter]=useState('ALL')
- const [worker,setWorker]=useState('')
+ const [worker,setWorker]=useState(params.get('worker')??'')
  const [query,setQuery]=useState('')
  const [error,setError]=useState('')
  const [loading,setLoading]=useState(true)
@@ -37,13 +40,13 @@ export default function WorkshopBoardPage(){
    const id=hotelId
    if(!id){setLoading(false);return}
    const [r,w]=await Promise.all([
-     supabase.from('workshop_notes').select('id,title,details,kind,priority,due_at,condition_text,phone,assignee,private,status,created_by,updated_at').eq('hotel_id',id).order('due_at',{ascending:true,nullsFirst:false}).order('created_at',{ascending:false}),
-     supabase.from('staff_operators').select('display_name').eq('hotel_id',id).eq('active',true).order('display_name')
+     (terminal?supabase.from('workshop_notes').select('id,title,details,kind,priority,due_at,condition_text,phone,assignee,private,status,created_by,updated_at').eq('hotel_id',id).eq('private',false):supabase.from('workshop_notes').select('id,title,details,kind,priority,due_at,condition_text,phone,assignee,private,status,created_by,updated_at').eq('hotel_id',id)).order('due_at',{ascending:true,nullsFirst:false}).order('created_at',{ascending:false}),
+     supabase.rpc('workshop_roster',{target_hotel_id:id})
    ])
    if(scope.current!==id)return
    if(r.error){setError(r.error.message);setLoading(false);return}
    setNotes((r.data??[]) as Note[])
-   setWorkers((w.data??[]).map(x=>x.display_name))
+   setWorkers(((w.data??[]) as {display_name:string}[]).map(x=>x.display_name))
    setLoading(false)
  }
  useEffect(()=>{
@@ -82,7 +85,7 @@ export default function WorkshopBoardPage(){
    rec.onend=()=>setListening(false);rec.start();setListening(true)
   }catch{setError('No se pudo iniciar el micrófono.')}
  }
- const visible=notes.filter(n=>(n.status==='DONE')===history&&(filter==='ALL'||n.kind===filter)&&(!worker||n.assignee===worker)&&[n.title,n.details,n.assignee,n.condition_text,n.phone].join(' ').toLowerCase().includes(query.toLowerCase()))
+ const visible=notes.filter(n=>(n.status==='DONE')===history&&(filter==='ALL'||n.kind===filter)&&(!worker||n.assignee.trim().toLocaleLowerCase('es')===worker.trim().toLocaleLowerCase('es'))&&[n.title,n.details,n.assignee,n.condition_text,n.phone].join(' ').toLowerCase().includes(query.toLowerCase()))
  const field='w-full rounded-lg border border-slate-300 bg-white p-3'
  return <main className="mx-auto max-w-[1500px] p-4 text-slate-900">
   <header className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Pizarra digital</h1><p>{hotel?.name} · Anotaciones, avisos y agenda</p></div><div className="flex flex-wrap gap-2"><Link className="workshop-action" to="/maintenance/tickets">Órdenes de trabajo</Link><Link className="workshop-action" to="/maintenance/entregas">Pedidos</Link><button className="workshop-action bg-teal-700 text-white" onClick={()=>open()}>+ Nueva anotación</button></div></header>
@@ -99,7 +102,7 @@ export default function WorkshopBoardPage(){
     <label>Teléfono<input className={field} type="tel" value={draft.phone} onChange={e=>change('phone',e.target.value)}/></label>
     <label>Condición previa<input className={field} value={draft.condition_text} onChange={e=>change('condition_text',e.target.value)} placeholder="Ej. próximo corte de agua"/></label>
    </div>
-   <label className="flex items-center gap-2"><input type="checkbox" checked={draft.private} disabled={!!editing&&editing.created_by!==session?.user.id} onChange={e=>change('private',e.target.checked)}/> Privada (solo el autor)</label>
+   {!terminal&&<label className="flex items-center gap-2"><input type="checkbox" checked={draft.private} disabled={!!editing&&editing.created_by!==session?.user.id} onChange={e=>change('private',e.target.checked)}/> Privada (solo el autor)</label>}
    <div className="flex gap-2"><button disabled={saving||listening} className="workshop-action bg-teal-700 text-white" type="submit">Guardar</button><button type="button" className="workshop-action" onClick={()=>{voice.current?.stop();setForm(false)}}>Cancelar</button></div>
   </form>}
   <section className="mb-4 flex flex-wrap gap-2"><button className="workshop-action" aria-pressed={!history} onClick={()=>setHistory(false)}>Pendientes ({notes.filter(n=>n.status!=='DONE').length})</button><button className="workshop-action" aria-pressed={history} onClick={()=>setHistory(true)}>Historial</button><select className="rounded border bg-white p-2" aria-label="Categoría" value={filter} onChange={e=>setFilter(e.target.value)}><option value="ALL">Todas las categorías</option>{Object.entries(kinds).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><select className="rounded border bg-white p-2" aria-label="Responsable" value={worker} onChange={e=>setWorker(e.target.value)}><option value="">Todos los responsables</option>{[...new Set([...workers,...notes.map(n=>n.assignee).filter(Boolean)])].map(w=><option key={w}>{w}</option>)}</select><input className="rounded border bg-white p-2" placeholder="Buscar…" value={query} onChange={e=>setQuery(e.target.value)}/></section>
