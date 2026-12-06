@@ -64,6 +64,8 @@ export default function SuiteLayout() {
       { label: 'Preventivos fancoil', href: '/maintenance/preventivos/fancoils' },
       { label: 'Registros técnicos', href: '/registros-tecnicos' },
       { label: 'Planificador horario', href: '/planificador-horario' },
+      { label: 'Pizarra digital', href: '/maintenance/pizarra' },
+      { label: 'Seguimiento de pedidos', href: '/maintenance/entregas' },
       { label: 'Trabajos pendientes', href: '/maintenance/pending' },
       { label: 'Órdenes de trabajo', href: '/maintenance/tickets' },
       { label: 'Materiales y pedidos', href: '/materials' },
