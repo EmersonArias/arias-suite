@@ -10,7 +10,7 @@ const action='inline-flex min-h-12 items-center justify-center rounded-lg border
 const tile='flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white p-3 text-center font-semibold text-teal-900 hover:bg-teal-50'
 const grid='grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4'
 const realModules=[['LED de armario','/maintenance/proyectos/led-armario'],['Preventivos fancoil','/maintenance/preventivos/fancoils'],['Registros técnicos','/registros-tecnicos'],['Planificador horario','/planificador-horario'],['Trabajos pendientes','/maintenance/pending'],['Materiales y peticiones','/materials'],['Importación local de tickets','/admin/importar-tickets']]
-const pendingModules=[['Tickets corporativos','Importación local disponible. Integración e histórico compartido pendientes.'],['Estado de habitaciones','Mapa de incidencias e histórico pendientes de activación.'],['Pizarra digital','Pendiente de activación.'],['Bitácora del equipo','Mensajes y PIN individuales pendientes de activación.'],['Seguimiento de pedidos','Pendiente de activación.']]
+const pendingModules=[['Estado de habitaciones','Mapa de incidencias e histórico pendientes de activación.'],['Pizarra digital','Pendiente de activación.'],['Bitácora del equipo','Mensajes y PIN individuales pendientes de activación.'],['Seguimiento de pedidos','Pendiente de activación.']]
 type Worker={id:string;display_name:string;linked_user_id:string|null}
 type Snapshot={hotelId:string;counts:Record<string,number|null>;workers:Worker[];workerCounts:Record<string,number|null>;rosterError:boolean;updated:string}
 function orders(hotelId:string){
@@ -64,7 +64,7 @@ export default function WorkshopReviewPage(){
  <h2 className="text-lg font-bold">Módulos actuales</h2>
  <div className={grid}><Link className={tile} to="/maintenance/tickets">Órdenes de trabajo</Link>{realModules.map(([name,url])=><Link className={tile} key={url} to={url}>{name}</Link>)}</div>
  <h2 className="text-lg font-bold">Nuevos módulos</h2>
- <div className={grid}>{pendingModules.map(([name,detail])=><button key={name} className={tile} aria-pressed={pending===name} onClick={()=>setPending(pending===name?null:name)}>{name}<small className="font-normal text-slate-600">Pendiente de activación</small>{pending===name&&<small className="font-normal text-slate-700">{detail}</small>}</button>)}</div>
+ <div className={grid}><Link className={tile} to="/taller/tickets">Tickets del hotel<small className="font-normal text-slate-600">Consulta e histórico</small></Link>{pendingModules.map(([name,detail])=><button key={name} className={tile} aria-pressed={pending===name} onClick={()=>setPending(pending===name?null:name)}>{name}<small className="font-normal text-slate-600">Pendiente de activación</small>{pending===name&&<small className="font-normal text-slate-700">{detail}</small>}</button>)}</div>
  <section className="rounded-xl border bg-white p-4"><h2 className="mb-2 text-lg font-bold">Bitácora del taller</h2><p className="text-slate-600">Pendiente de habilitar la lectura y publicación segura de mensajes.</p></section>
  </main></div>
 }

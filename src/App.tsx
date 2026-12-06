@@ -68,6 +68,7 @@ const TechnicalBooksRoute = lazy(() => import('./features/technicalbooks/Technic
 const MyProfilePage = lazy(() => import('./features/auth/pages/MyProfilePage'))
 const UsersPage = lazy(() => import('./features/users/pages/UsersPage'))
 const RolesPage = lazy(() => import('./features/roles/pages/RolesPage'))
+const CorporateTicketsPage = lazy(() => import('./features/maintenance/pages/CorporateTicketsPage'))
 const WorkshopReviewPage = lazy(() => import('./features/maintenance/pages/WorkshopReviewPage'))
 const TicketImportPreviewPage = lazy(() => import('./features/maintenance/pages/TicketImportPreviewPage'))
 const AccessLogPage = lazy(() => import('./features/accesslog/AccessLogPage'))
@@ -134,6 +135,7 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route path="/fichaje" element={<StaffClockPage />} />
 <Route element={<ProtectedRoute />}>
 <Route path="/taller" element={<WorkshopReviewPage />} />
+<Route path="/taller/tickets" element={<CorporateTicketsPage />} />
 <Route element={<SuiteLayout />}><Route path="/" element={<BooksPage />} />
 <Route path="/users" element={<UsersPage />} />
 <Route path="/roles" element={<RolesPage />} />
