@@ -3,6 +3,7 @@ export const workshopModules = [
   { id:'fancoils', label:'Preventivos fancoil', href:'/maintenance/preventivos/fancoils' },
   { id:'records', label:'Registros técnicos', href:'/registros-tecnicos', extra:['/maintenance/record','/pools','/spa','/electricalpanels','/fireequipment'] },
   { id:'schedule', label:'Planificador horario', href:'/planificador-horario' },
+  { id:'messages', label:'Bitácora del equipo', href:'/maintenance/bitacora' },
   { id:'rooms', label:'Estado de habitaciones', href:'/maintenance/habitaciones' },
   { id:'board', label:'Pizarra digital', href:'/maintenance/pizarra' },
   { id:'pending', label:'Trabajos pendientes', href:'/maintenance/pending' },
