@@ -64,6 +64,8 @@ import GlobalEscapeNavigation from './shared/components/navigation/GlobalEscapeN
 
 
 
+const WorkshopBoardPage = lazy(() => import('./features/maintenance/pages/WorkshopBoardPage'))
+const WorkshopDeliveriesPage = lazy(() => import('./features/maintenance/pages/WorkshopDeliveriesPage'))
 const TechnicalBooksRoute = lazy(() => import('./features/technicalbooks/TechnicalBooksRoute'))
 const MyProfilePage = lazy(() => import('./features/auth/pages/MyProfilePage'))
 const UsersPage = lazy(() => import('./features/users/pages/UsersPage'))
@@ -118,6 +120,8 @@ const StaffClockAdminPage = lazy(() => import('./features/staff/pages/StaffClock
 
 export default function App() {
 const location = useLocation()
+// Preserve the explicitly requested workshop view through login redirects.
+try { if (new URLSearchParams(location.search).get('terminal') === 'taller') sessionStorage.setItem('arias.workshop.view','1') } catch { /* storage unavailable */ }
 const publicPath = ['/login', '/activate', '/forgot-password', '/update-password'].includes(location.pathname)
 const {session}=useAuth()
 if(isDemoUser(session?.user.id) && !publicPath && location.pathname!=='/planificador-horario')
@@ -184,6 +188,8 @@ return (<div className={publicPath ? '' : 'arias-suite-app'}><GlobalEscapeNaviga
 <Route path="/maintenance/tickets" element={<MaintenanceWorkOrdersPage />} />
 <Route path="/maintenance/planning" element={<MaintenancePlanningPage />} />
 <Route path="/maintenance/pending" element={<MaintenancePendingPage />} />
+<Route path="/maintenance/pizarra" element={<WorkshopBoardPage />} />
+<Route path="/maintenance/entregas" element={<WorkshopDeliveriesPage />} />
 <Route path="/maintenance/pending/report" element={<MaintenancePendingReportPage />} />
 <Route path="/maintenance/room-projects" element={<LegacyRedirect to="/maintenance/proyectos/led-armario" />} />
 <Route path="/maintenance/proyectos/led-armario" element={<RoomProjectsPage />} />
