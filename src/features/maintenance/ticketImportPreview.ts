@@ -118,7 +118,7 @@ export function parseTicketCsv(input:string):ReportRow[]{
    const col=candidates[0]
    if(/^[A-Z]{1,5}\d{2,4}-\d{3,12}$/i.test(headers[col]))continue
    headers[col]='Referencia'
-   return grid.slice(i+1).filter(row=>row.length===headers.length).map(row=>Object.fromEntries(headers.map((h,j)=>[h,row[j]??''])))
+   return grid.slice(i+1).map(row=>Object.fromEntries(headers.map((h,j)=>[h,row[j]??''])))
   }
  }
  throw Error('No se reconoce la columna de referencia. Comprueba los encabezados del CSV en el Bloc de notas. Solo necesitamos los nombres de las columnas, no las filas de datos.')
