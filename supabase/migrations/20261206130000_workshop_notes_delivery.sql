@@ -64,4 +64,39 @@ begin
 end $$;
 create trigger workshop_delivery_guard before update on public.workshop_delivery_tracking for each row execute function public.workshop_delivery_guard();
 revoke all on function public.workshop_delivery_guard() from public,anon,authenticated;
+
+-- Minimal roster for the workshop; no schedule, contact or profile details are exposed.
+create schema if not exists workshop_private;
+revoke all on schema workshop_private from public,anon,authenticated;
+grant usage on schema workshop_private to authenticated;
+create function workshop_private.roster(target_hotel_id uuid)
+returns table(id uuid, display_name text, linked_user_id uuid)
+language sql stable security definer set search_path=pg_catalog,public as $
+ select s.id,s.display_name,s.linked_user_id from public.staff_operators s
+ where s.hotel_id=target_hotel_id and s.active
+ and auth.uid() is not null
+ and public.has_hotel_permission(target_hotel_id,'maintenance.view')
+ order by s.display_name,s.id
+$;
+revoke all on function workshop_private.roster(uuid) from public,anon,authenticated;
+grant execute on function workshop_private.roster(uuid) to authenticated;
+create function public.workshop_roster(target_hotel_id uuid)
+returns table(id uuid, display_name text, linked_user_id uuid)
+language sql stable security invoker set search_path=pg_catalog,public as $
+ select * from workshop_private.roster(target_hotel_id)
+$;
+revoke all on function public.workshop_roster(uuid) from public,anon,authenticated;
+grant execute on function public.workshop_roster(uuid) to authenticated;
+create table public.workshop_settings(
+ hotel_id uuid primary key references public.hotels(id),
+ enabled_modules text[] not null default array['led','fancoils','records','schedule','board','pending','tickets','materials','deliveries'],
+ updated_at timestamptz not null default now(),
+ check (enabled_modules <@ array['led','fancoils','records','schedule','board','pending','tickets','materials','deliveries']::text[])
+);
+alter table public.workshop_settings enable row level security;
+revoke all on public.workshop_settings from public,anon,authenticated;
+grant select,insert,update on public.workshop_settings to authenticated;
+create policy workshop_settings_read on public.workshop_settings for select to authenticated using (public.has_hotel_permission(hotel_id,'maintenance.view'));
+create policy workshop_settings_insert on public.workshop_settings for insert to authenticated with check (public.has_hotel_permission(hotel_id,'maintenance.configure'));
+create policy workshop_settings_update on public.workshop_settings for update to authenticated using (public.has_hotel_permission(hotel_id,'maintenance.configure')) with check (public.has_hotel_permission(hotel_id,'maintenance.configure'));
 commit;
