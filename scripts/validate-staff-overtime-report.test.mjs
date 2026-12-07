@@ -122,3 +122,32 @@ test('new linked partial recovery splits its hours by origin year in annual PDF 
  const doc=await buildStaffSectionPdf({...opts,days:[shift],overtime:rows})
  assert.ok(content(doc).includes('Parcial'));assert.ok(!content(doc).includes('Diferencia con el cuadrante'))
 })
+
+const {annualStaffRow,annualHeaders,annualCells,annualNotes,buildAnnualStaffPdf}=await import('../src/features/staff/staffAnnualPdf.ts')
+test('annual summary and individual report share the same exercise, not lifetime turnover',async()=>{
+ const row=annualStaffRow(opts.operators[0],days,overtime,2026,'2026-12-07')
+ assert.deepEqual([row.carry,row.earned,row.totalToCompensate,row.recovered,row.scheduled,row.paid,row.pending,row.unassigned],[150,3390,3540,1920,480,0,1620,1140])
+ const headers=annualHeaders(2026),cells=annualCells(row)
+ assert.equal(headers.length,cells.length);assert.equal(headers.some(h=>/semana/i.test(h)),false)
+ assert.deepEqual(cells.slice(7),['2,5 h','56,5 h','59 h','32 h','8 h','0 h','27 h','19 h'])
+ const doc=await buildAnnualStaffPdf({year:2026,hotelName:opts.hotelName,rows:[row]})
+ const txt=content(doc)
+ for(const label of ['Arrastre','compensar','56,5 h','59 h','32 h','27 h','19 h'])assert.ok(txt.includes(label),label)
+ assert.ok(!txt.includes('F. semana'));assert.equal(doc.getNumberOfPages(),1)
+ if(process.env.ARIAS_ANNUAL_TEST_PDF){
+  const sample=[{...row,operator:{id:'a',display_name:'Antonio'},planned:106080,shifts:221,vacation:35,vacationPrevious:5,carry:0,earned:120,totalToCompensate:120,recovered:120,scheduled:0,pending:0,unassigned:0},{...row,operator:{id:'d',display_name:'Diego'},planned:96480,shifts:201,vacation:20,vacationOutside:10,sick:42,carry:480,earned:0,totalToCompensate:480,recovered:480,scheduled:0,pending:0,unassigned:0},{...row,planned:106560,shifts:222,vacation:30},{...row,operator:{id:'m',display_name:'Miguel'},planned:70560,shifts:147,vacation:24,sick:26,sickUnknown:14,unjustifiedAbsences:5,carry:0,earned:0,totalToCompensate:0,recovered:0,scheduled:0,pending:0,unassigned:0}]
+  const full=await buildAnnualStaffPdf({year:2026,hotelName:opts.hotelName,rows:sample});assert.equal(full.getNumberOfPages(),1);writeFileSync(process.env.ARIAS_ANNUAL_TEST_PDF,Buffer.from(full.output('arraybuffer')))
+ }
+})
+test('annual summary counts calendar dates and distinguishes absence evidence and vacation origins',()=>{
+ const mk=(work_date,state,extra={})=>({id:work_date,operator_id:op,work_date,state,...extra})
+ const ds=[mk('2026-01-03','SHIFT',{start_time:'09:00',end_time:'19:00',planned_minutes:600}),mk('2026-01-04','SHIFT',{start_time:'10:00',end_time:'18:00',planned_minutes:480,comp_rest_minutes:120}),mk('2026-01-05','VACATION_PREVIOUS',{vacation_origin_year:2025}),mk('2026-01-06','VACATION',{vacation_origin_year:2026}),mk('2027-01-01','VACATION_PREVIOUS',{vacation_origin_year:2026}),mk('2026-02-01','MEDICAL_LEAVE',{justification:'DOCUMENTED'}),mk('2026-02-02','MEDICAL_LEAVE',{justification:'UNKNOWN'}),mk('2026-02-03','MEDICAL_LEAVE',{justification:'UNJUSTIFIED'}),mk('2026-02-04','UNJUSTIFIED_ABSENCE')]
+ const r=annualStaffRow(opts.operators[0],ds,[],2026,'2026-12-07')
+ assert.deepEqual([r.planned,r.shifts,r.vacation,r.vacationPrevious,r.vacationOutside,r.sick,r.sickUnknown,r.sickUnjustified,r.unjustifiedAbsences],[960,2,2,1,1,3,1,1,1])
+ assert.ok(annualNotes([r],2026).some(n=>n.includes('baja por revisar')))
+})
+test('annual summary separates recovered carryover from current generation and payments',()=>{
+ const rows=[credit('old','2025-01-01',480,'Anterior'),rest('old-rest','2025-02-01',120,'old',null),rest('current-rest','2026-01-01',240,'old',null),{...credit('payment','2026-02-01',60,'Pago'),entry_type:'PAID',compensates_entry_id:'old'}]
+ const r=annualStaffRow(opts.operators[0],[],rows,2026,'2026-12-07')
+ assert.deepEqual([r.carry,r.earned,r.totalToCompensate,r.recovered,r.scheduled,r.paid,r.pending,r.unassigned],[360,0,360,240,0,60,60,60])
+})

@@ -23,7 +23,8 @@ import StaffHolidays from '../StaffHolidays'
 import StaffToggleButton from '../StaffToggleButton'
 import { auditCompensatoryRest } from '../staffOvertimeAudit'
 import StaffPeriodEditor from '../StaffPeriodEditor'
-import { exportAnnualStaffPdf } from '../staffAnnualPdf'
+import { annualStaffRow,annualHeaders,annualCells,annualNotes,exportAnnualStaffPdf } from '../staffAnnualPdf'
+import { useHotelDay } from '../../../shared/maintenance/useHotelDay'
 import { isDemoUser } from '../../../core/access/demoReadOnly'
 import { exportStaffHistoryPdf,exportHolidayAuditPdf,staffHistoryHeadings } from '../staffHolidayHistoryPdf'
 import { exportPlannerSchedulePdf } from '../staffPlannerPdf'
@@ -261,6 +262,8 @@ export default function StaffSchedulePage() {
     operator:o,...operatorTotals(days,overtime,o.id,year),...getWeekendSummary(days,o.id,year)
   })),[operators,days,overtime,year])
   const filteredSummary=summary.filter(s=>operatorFilter==='ALL'||s.operator.id===operatorFilter)
+  const annualToday=useHotelDay()
+  const annualRows=useMemo(()=>filteredOperators.map(o=>annualStaffRow(o,days,overtime,year,annualToday)),[filteredOperators,days,overtime,year,annualToday])
   const selectedSummary=summary.find(s=>s.operator.id===selectedId)??null
   const hoursDetailOperator=operators.find(o=>o.id===hoursDetailOperatorId)??null
   const hoursMonthly=useMemo(()=>Array.from({length:12},(_,i)=>{
@@ -670,7 +673,7 @@ export default function StaffSchedulePage() {
     if(!hotel)return
     try{
       setError('')
-      await exportAnnualStaffPdf({hotelName:hotel.name,year,rows:filteredSummary})
+      await exportAnnualStaffPdf({hotelName:hotel.name,year,rows:annualRows})
     }catch(e){setError('No se pudo generar el PDF anual: '+
       (e instanceof Error?e.message:'Error desconocido'))}
   }
@@ -857,55 +860,35 @@ export default function StaffSchedulePage() {
       {tab==='ANUAL'&&<section className="space-y-2 sm:space-y-3">
         <div className="flex items-center justify-between gap-2 rounded-xl bg-white p-3 shadow-sm">
           <div><h2 className="text-sm font-bold">Resumen anual · {year}</h2>
-            <p className="text-xs text-slate-500">Horas programadas, vacaciones previstas y saldos pendientes.</p></div>
+            <p className="text-xs text-slate-500">Horas previstas, vacaciones del calendario y saldos del ejercicio.</p></div>
         </div>
         <div className="grid grid-cols-3 gap-1.5 sm:gap-3">
           {[
             ['Operarios activos',String(filteredOperators.filter(o=>o.active).length)],
-            ['Turnos previstos',String(filteredSummary.reduce((v,s)=>v+s.shifts,0))],
-            ['Fines de semana previstos',String(filteredSummary.reduce((v,s)=>v+s.total,0))],
+            ['Turnos previstos',String(annualRows.reduce((v,s)=>v+s.shifts,0))],
+            ['Horas previstas',hours(annualRows.reduce((v,s)=>v+s.planned,0))],
           ].map(([label,value])=><div key={label} className="rounded-xl bg-white p-2 shadow-sm sm:rounded-2xl sm:p-4"><p className="text-[10px] leading-tight text-slate-500 sm:text-xs">{label}</p><p className="mt-0.5 text-lg font-bold sm:mt-1 sm:text-2xl">{value}</p></div>)}
         </div>
         <div className="space-y-1.5 md:hidden">
-          {filteredSummary.map(s=><div key={s.operator.id} className="rounded-xl bg-white px-3 py-2 shadow-sm">
+          {annualRows.map(s=><div key={s.operator.id} className="rounded-xl bg-white px-3 py-2 shadow-sm">
             <div className="mb-1 text-sm font-bold">{s.operator.display_name}</div>
             <div className="grid grid-cols-3 gap-1.5 text-center">
-              {[['Previstas',hours(s.planned)],['Turnos',String(s.shifts)],['F. semana',String(s.total)],
-              ['Vacaciones previstas',s.vacation+' d'],['Baja',s.sick+' d'],
-               ['H. extra pendientes',hours(Math.max(0,s.cumulativeBalance))]].map(([label,value])=>
-                label==='Previstas'
-                ? <button type="button" key={label} onClick={()=>openHoursDetail(s.operator.id)}
-                    title={'Ver horas previstas por mes de '+s.operator.display_name}
-                    aria-label={'Ver desglose mensual de horas previstas de '+s.operator.display_name}
-                    className="rounded-md bg-sky-50 px-1 py-1 ring-1 ring-inset ring-sky-200 transition hover:bg-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600">
-                    <div className="text-[10px] text-sky-700">Previstas <span aria-hidden="true">⌄</span></div>
-                    <div className="text-xs font-bold text-sky-900 underline decoration-dotted underline-offset-2">{value}</div>
-                  </button>
-                : <div key={label} className="rounded-md bg-slate-50 px-1 py-1"><div className="text-[10px] text-slate-500">{label}</div><div className="text-xs font-semibold">{value}</div></div>)}
-              <div className="rounded-md bg-slate-50 px-1 py-1">
-                <div className="text-[10px] text-slate-500">Bajas médicas sin justificar</div>
-                <div className="text-xs">{absenceCount(s.operator.id,'unjustified',s.sickUnjustified)}</div>
-              </div>
-              <div className="rounded-md bg-slate-50 px-1 py-1">
-                <div className="text-[10px] text-slate-500">Faltas no justificadas</div>
-                <div className={s.unjustifiedAbsences?'text-xs font-bold text-red-700':'text-xs'}>{absenceCount(s.operator.id,'absence',s.unjustifiedAbsences)}</div>
-              </div>
+              {annualCells(s).slice(1).map((value,index)=>{
+                const label=annualHeaders(year)[index+1]
+                return <div key={label} className="rounded-md bg-slate-50 px-1 py-1"><div className="text-[10px] text-slate-500">{label}</div><div className="text-xs font-semibold">{index===0?<button type="button" className="text-sky-800 underline" onClick={()=>openHoursDetail(s.operator.id)}>{value}</button>:index===4?absenceCount(s.operator.id,'unjustified',s.sickUnjustified):index===5?absenceCount(s.operator.id,'absence',s.unjustifiedAbsences):value}</div></div>
+              })}
             </div>
           </div>)}
         </div>
         <div className="hidden overflow-x-auto rounded-2xl bg-white p-3 shadow-sm md:block">
-          <table className="w-full min-w-[850px] text-left text-sm"><thead><tr className="border-b bg-slate-50 text-xs"><th className="p-3">Operario</th><th>Horas previstas</th><th>Turnos programados</th><th>Fines de semana programados</th><th>Vacaciones previstas</th><th>Días de baja registrados</th><th>Bajas médicas sin justificar</th><th>Faltas no justificadas</th><th>Horas extras pendientes de compensar o abonar</th></tr></thead><tbody>
-            {filteredSummary.map(s=><tr key={s.operator.id} className="border-b"><td className="p-3 font-semibold">{s.operator.display_name}</td>
-              <td><button type="button" onClick={()=>openHoursDetail(s.operator.id)}
-                title={'Ver horas previstas por mes de '+s.operator.display_name}
-                aria-label={'Ver desglose mensual de horas previstas de '+s.operator.display_name}
-                className="rounded-md px-2 py-1 font-semibold text-sky-800 underline decoration-dotted underline-offset-4 transition hover:bg-sky-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600">
-                {hours(s.planned)}
-              </button></td><td>{s.shifts}</td><td>{s.total}</td><td>{s.vacation} d</td><td>{s.sick} d</td><td>{absenceCount(s.operator.id,'unjustified',s.sickUnjustified)}</td><td className={s.unjustifiedAbsences?'font-bold text-red-700':''}>{absenceCount(s.operator.id,'absence',s.unjustifiedAbsences)}</td><td>{hours(Math.max(0,s.cumulativeBalance))}</td></tr>)}
+          <table className="w-full min-w-[1250px] text-left text-xs"><thead><tr className="border-b bg-slate-50">{annualHeaders(year).map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
+            {annualRows.map(s=><tr key={s.operator.id} className="border-b">{annualCells(s).map((value,index)=><td key={index} className={'p-2 '+(index===0?'font-semibold':'')}>{index===1?<button type="button" onClick={()=>openHoursDetail(s.operator.id)} className="font-semibold text-sky-800 underline decoration-dotted">{value}</button>:index===5?absenceCount(s.operator.id,'unjustified',s.sickUnjustified):index===6?absenceCount(s.operator.id,'absence',s.unjustifiedAbsences):value}</td>)}</tr>)}
           </tbody></table>
         </div>
+        <div className="rounded-xl bg-white p-3 text-xs text-slate-600 shadow-sm space-y-1">
+          {annualNotes(annualRows,year).map(note=><p key={note}>{note}</p>)}
+        </div>
       </section>}
-
       {tab==='FINES'&&<section className="rounded-xl bg-white p-2 shadow-sm sm:rounded-2xl sm:p-4">
         <h2 className="mb-2 text-sm font-bold sm:text-lg">Fines de semana · {year}</h2>
         <div className="grid gap-1.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">{filteredSummary.map(s=><div key={s.operator.id} className="rounded-lg border px-3 py-2 sm:rounded-xl sm:p-3">
