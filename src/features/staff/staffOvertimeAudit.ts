@@ -18,7 +18,9 @@ export function auditCompensatoryRest(days:StaffDay[],ledger:StaffOvertime[],ope
      e.entry_type==='REST_TAKEN'&&e.compensates_entry_id===null&&
      e.linked_schedule_entry_id===null&&e.entry_date===day.work_date),
  }))
- const issues=linked.filter(e=>{
+ // The ledger includes carry-over from earlier years; audit only this year's recoveries.
+ const restDayIds=new Set(restDays.map(d=>d.id))
+ const issues=linked.filter(e=>e.entry_date.startsWith(String(year))||restDayIds.has(e.linked_schedule_entry_id!)).filter(e=>{
    const source=e.compensates_entry_id?earnedById.get(e.compensates_entry_id):null
    const day=restDays.find(d=>d.id===e.linked_schedule_entry_id)
    return !source||!day||e.entry_date!==day.work_date
