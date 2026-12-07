@@ -123,7 +123,7 @@ test('new linked partial recovery splits its hours by origin year in annual PDF 
  assert.ok(content(doc).includes('Parcial'));assert.ok(!content(doc).includes('Diferencia con el cuadrante'))
 })
 
-const {annualStaffRow,annualHeaders,annualCells,annualNotes,buildAnnualStaffPdf}=await import('../src/features/staff/staffAnnualPdf.ts')
+const {annualStaffRow,annualHeaders,annualCells,annualNotes,annualWorkingTime,sectorAnnualMinutes,workingTimeCells,buildAnnualStaffPdf}=await import('../src/features/staff/staffAnnualPdf.ts')
 test('annual summary and individual report share the same exercise, not lifetime turnover',async()=>{
  const row=annualStaffRow(opts.operators[0],days,overtime,2026,'2026-12-07')
  assert.deepEqual([row.carry,row.earned,row.totalToCompensate,row.recovered,row.scheduled,row.paid,row.pending,row.unassigned],[150,3390,3540,1920,480,0,1620,1140])
@@ -136,6 +136,7 @@ test('annual summary and individual report share the same exercise, not lifetime
  assert.ok(!txt.includes('F. semana'));assert.equal(doc.getNumberOfPages(),1)
  if(process.env.ARIAS_ANNUAL_TEST_PDF){
   const sample=[{...row,operator:{id:'a',display_name:'Antonio'},planned:106080,shifts:221,vacation:35,vacationPrevious:5,carry:0,earned:120,totalToCompensate:120,recovered:120,scheduled:0,pending:0,unassigned:0},{...row,operator:{id:'d',display_name:'Diego'},planned:96480,shifts:201,vacation:20,vacationOutside:10,sick:42,carry:480,earned:0,totalToCompensate:480,recovered:480,scheduled:0,pending:0,unassigned:0},{...row,planned:106560,shifts:222,vacation:30},{...row,operator:{id:'m',display_name:'Miguel'},planned:70560,shifts:147,vacation:24,sick:26,sickUnknown:14,unjustifiedAbsences:5,carry:0,earned:0,totalToCompensate:0,recovered:0,scheduled:0,pending:0,unassigned:0}]
+  for(const r of sample){const partial=r.operator.display_name==='Antonio'?120:0;const net=r.planned-partial;r.workingTime={...r.workingTime,reference:1783*60,planned:r.planned,partialMinutes:partial,net,confirmedMinutes:0,confirmedShifts:0,shifts:r.shifts,difference:r.operator.display_name==='Miguel'?null:net-1783*60,reasons:['Alta contractual sin confirmar','Fichajes incompletos',...(r.sick?[r.sick+' días de baja por conciliar']:[])]}}
   const full=await buildAnnualStaffPdf({year:2026,hotelName:opts.hotelName,rows:sample});assert.equal(full.getNumberOfPages(),1);writeFileSync(process.env.ARIAS_ANNUAL_TEST_PDF,Buffer.from(full.output('arraybuffer')))
  }
 })
@@ -150,4 +151,29 @@ test('annual summary separates recovered carryover from current generation and p
  const rows=[credit('old','2025-01-01',480,'Anterior'),rest('old-rest','2025-02-01',120,'old',null),rest('current-rest','2026-01-01',240,'old',null),{...credit('payment','2026-02-01',60,'Pago'),entry_type:'PAID',compensates_entry_id:'old'}]
  const r=annualStaffRow(opts.operators[0],[],rows,2026,'2026-12-07')
  assert.deepEqual([r.carry,r.earned,r.totalToCompensate,r.recovered,r.scheduled,r.paid,r.pending,r.unassigned],[360,0,360,240,0,60,60,60])
+})
+
+test('sector annual reference is bounded by the published convention and not a debt',()=>{
+ assert.equal(sectorAnnualMinutes(2025),1791*60)
+ for(const y of [2026,2027,2028])assert.equal(sectorAnnualMinutes(y),1783*60)
+ assert.equal(sectorAnnualMinutes(2029),null);assert.equal(sectorAnnualMinutes(2024),null)
+ const person={id:op,display_name:'Emerson',weekly_target_minutes:2400,join_date:null}
+ const days=Array.from({length:365},(_,i)=>({id:String(i),operator_id:op,hotel_id:'h',work_date:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10),state:i<222?'SHIFT':'REST',start_time:'10:00',end_time:'18:00',planned_minutes:480,actual_confirmed:false,actual_minutes:null}))
+ const w=annualWorkingTime(person,days,[],2026)
+ assert.equal(w.net,1776*60);assert.equal(w.difference,-7*60)
+ assert.ok(w.reasons.includes('Alta contractual sin confirmar'));assert.equal(w.confirmedShifts,0)
+ const incomplete=annualWorkingTime(person,days.slice(74),[],2026)
+ assert.equal(incomplete.difference,null)
+ assert.equal(annualWorkingTime({...person,weekly_target_minutes:1200},days,[],2026).difference,null)
+ const r=annualStaffRow(person,days,[],2026,'2026-12-07')
+ assert.equal(workingTimeCells(r).at(-1),'Por conciliar')
+})
+test('partial recovery is deducted from net planned work only, not from original shift',()=>{
+ const person={id:op,display_name:'Antonio',weekly_target_minutes:2400}
+ const shift={id:'s',hotel_id:'h',operator_id:op,work_date:'2026-05-26',state:'SHIFT',start_time:'10:00',end_time:'18:00',planned_minutes:480,comp_rest_minutes:120}
+ const rows=[{...credit('a','2026-04-02',120,'Test'),hotel_id:'h'},{...rest('r','2026-05-26',120,'a','s'),hotel_id:'h'}]
+ const w=annualWorkingTime(person,[shift],rows,2026)
+ assert.equal(w.planned,480);assert.equal(w.partialMinutes,120);assert.equal(w.net,360);assert.equal(w.difference,null)
+ const confirmed=annualWorkingTime(person,[{...shift,actual_confirmed:true,actual_minutes:360}],rows,2026)
+ assert.equal(confirmed.confirmedMinutes,360);assert.equal(confirmed.confirmedShifts,1)
 })

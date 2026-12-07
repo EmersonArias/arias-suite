@@ -23,7 +23,7 @@ import StaffHolidays from '../StaffHolidays'
 import StaffToggleButton from '../StaffToggleButton'
 import { auditCompensatoryRest } from '../staffOvertimeAudit'
 import StaffPeriodEditor from '../StaffPeriodEditor'
-import { annualStaffRow,annualHeaders,annualCells,annualNotes,exportAnnualStaffPdf } from '../staffAnnualPdf'
+import { annualStaffRow,annualHeaders,annualCells,annualNotes,workingTimeHeaders,workingTimeCells,workingTimeNotes,exportAnnualStaffPdf } from '../staffAnnualPdf'
 import { useHotelDay } from '../../../shared/maintenance/useHotelDay'
 import { isDemoUser } from '../../../core/access/demoReadOnly'
 import { exportStaffHistoryPdf,exportHolidayAuditPdf,staffHistoryHeadings } from '../staffHolidayHistoryPdf'
@@ -887,6 +887,15 @@ export default function StaffSchedulePage() {
         </div>
         <div className="rounded-xl bg-white p-3 text-xs text-slate-600 shadow-sm space-y-1">
           {annualNotes(annualRows,year).map(note=><p key={note}>{note}</p>)}
+        </div>
+        <div className="rounded-xl bg-white p-3 shadow-sm">
+          <h3 className="mb-2 text-sm font-bold">Control de jornada anual</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[850px] text-left text-xs"><thead><tr className="border-b bg-slate-50">{workingTimeHeaders.map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead><tbody>
+              {annualRows.map(r=><tr key={r.operator.id} className="border-b">{workingTimeCells(r).map((value,index)=><td key={index} className={'p-2 '+(index===0?'font-semibold':'')}>{value}</td>)}</tr>)}
+            </tbody></table>
+          </div>
+          <div className="mt-2 space-y-1 text-xs text-slate-600">{workingTimeNotes(annualRows,year).map(note=><p key={note}>{note}</p>)}</div>
         </div>
       </section>}
       {tab==='FINES'&&<section className="rounded-xl bg-white p-2 shadow-sm sm:rounded-2xl sm:p-4">
