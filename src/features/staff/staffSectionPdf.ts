@@ -21,9 +21,14 @@ export function overtimeReportTotals(entries:StaffOvertime[],days:StaffDay[],ope
   const credit=own.filter(e=>e.entry_type==='EARNED'||e.entry_type==='ADJUSTMENT_PLUS')
   const rest=own.filter(e=>e.entry_type==='REST_TAKEN')
   const sum=(rows:StaffOvertime[])=>rows.reduce((n,e)=>n+e.minutes,0)
-  const generated=sum(credit)
+  const yearStart=year+'-01-01'
+  const generatedPrevious=sum(credit.filter(e=>e.entry_date<yearStart))
+  const generatedCurrent=sum(credit.filter(e=>e.entry_date>=yearStart))
+  const generated=generatedPrevious+generatedCurrent
   const assigned=credit.reduce((n,e)=>n+Math.min(e.minutes,Math.max(0,consumption(e,own).minutes)),0)
-  const recovered=sum(rest.filter(e=>e.entry_date<=today))
+  const recoveredPrevious=sum(rest.filter(e=>e.entry_date<yearStart&&e.entry_date<=today))
+  const recoveredCurrent=sum(rest.filter(e=>e.entry_date>=yearStart&&e.entry_date<=today))
+  const recovered=recoveredPrevious+recoveredCurrent
   const scheduled=sum(rest.filter(e=>e.entry_date>today))
   const settled=own.filter(e=>e.entry_type==='PAID'||e.entry_type==='ADJUSTMENT_MINUS')
   const pending=sum(credit.filter(e=>e.entry_date<=today))-recovered-sum(settled.filter(e=>e.entry_date<=today))
@@ -34,7 +39,7 @@ export function overtimeReportTotals(entries:StaffOvertime[],days:StaffDay[],ope
     .reduce((n,d)=>n+sum(audit.movementsByDay.get(d.id)??[]),0)
   const calendarRecovered=calendarMinutes(false)
   const calendarScheduled=calendarMinutes(true)
-  return {generated,assigned,unassigned:generated-assigned,recovered,scheduled,pending,available,calendarRecovered,calendarScheduled}
+  return {generated,generatedPrevious,generatedCurrent,assigned,unassigned:generated-assigned,recovered,recoveredPrevious,recoveredCurrent,scheduled,pending,available,calendarRecovered,calendarScheduled}
 }
 export async function buildStaffSectionPdf(options:{
   section:'EXTRAS'|'VACACIONES'|'BAJAS',
@@ -67,22 +72,32 @@ export async function buildStaffSectionPdf(options:{
       const entries=options.overtime.filter(e=>e.operator_id===person.id&&e.entry_date<=options.year+'-12-31')
         .sort((a,b)=>a.entry_date.localeCompare(b.entry_date))
       const totals=overtimeReportTotals(entries,options.days,person.id,options.year)
+      const priorLabel=(types:string[])=>{
+        const years=[...new Set(entries.filter(e=>e.entry_date<options.year+'-01-01'&&types.includes(e.entry_type)).map(e=>e.entry_date.slice(0,4)))]
+        return years.length===1?years[0]:'años anteriores'
+      }
+      const generatedPriorLabel=priorLabel(['EARNED','ADJUSTMENT_PLUS'])
+      const recoveredPriorLabel=priorLabel(['REST_TAKEN'])
       const addSummary=(items:[string,number][],label:string)=>{
-        const h=10
+        const w=182/items.length, padding=2
+        doc.setFont('helvetica','normal');doc.setFontSize(7.5)
+        const labels=items.map(([caption])=>doc.splitTextToSize(caption,w-2*padding) as string[])
+        const lines=Math.max(...labels.map(x=>x.length))
+        const h=10+Math.max(0,lines-1)*3.1
         if(y+2+h>279){doc.addPage();printHeader(person.display_name);y=39
           doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(28,64,87)
           doc.text(label+' - Totales',14,y);y+=3
         }
-        const top=y+2, w=182/items.length
+        const top=y+2
         doc.setFillColor(232,240,245);doc.setDrawColor(169,190,204)
         doc.setLineWidth(0.25);doc.rect(14,top,182,h,'FD')
-        items.forEach(([caption,minutes],i)=>{
+        items.forEach(([,minutes],i)=>{
           const x=14+i*w
           if(i>0)doc.line(x,top,x,top+h)
           doc.setTextColor(28,64,87);doc.setFont('helvetica','normal');doc.setFontSize(7.5)
-          doc.text(caption,x+2,top+3.4)
+          doc.text(labels[i],x+padding,top+3.4,{lineHeightFactor:1.15})
           doc.setFont('helvetica','bold');doc.setFontSize(10)
-          doc.text(time(minutes),x+2,top+8)
+          doc.text(time(minutes),x+padding,top+h-2)
         })
         doc.setFont('helvetica','normal');doc.setTextColor(0,0,0)
         y=top+h+7
@@ -112,7 +127,7 @@ export async function buildStaffSectionPdf(options:{
         const state=used===0?'Pendiente':used>=e.minutes?'Asignado':'Parcial · '+time(used)
         return [display(e.entry_date),time(e.minutes),(e.entry_type==='ADJUSTMENT_PLUS'?'Ajuste positivo: ':'')+e.reason,state]
       }),[27,19,104,32],[
-        ['Total horas generadas',totals.generated],['Total horas asignadas',totals.assigned],['Horas pendientes de asignar',totals.unassigned],
+        ['Generadas en '+generatedPriorLabel,totals.generatedPrevious],['Generadas en '+options.year,totals.generatedCurrent],['Total horas generadas',totals.generated],['Total horas asignadas',totals.assigned],['Horas pendientes de asignar',totals.unassigned],
       ])
       const recovered=entries.filter(e=>e.entry_type==='REST_TAKEN')
       addTable('Horas recuperadas',['Fecha','Horas','Motivo','Estado'],recovered.map(e=>
@@ -134,11 +149,18 @@ export async function buildStaffSectionPdf(options:{
             }).join(' + '):'Sin origen identificado',
           ]
         }),[42,38,102],[
-          ['Total horas recuperadas '+options.year,totals.calendarRecovered],['Horas programadas '+options.year,totals.calendarScheduled],['Horas pendientes (acumuladas)',totals.pending],
+          ['Recuperadas en '+recoveredPriorLabel,totals.recoveredPrevious],['Total horas recuperadas '+options.year,totals.calendarRecovered],['Total recuperadas acumuladas',totals.recovered],['Horas programadas '+options.year,totals.calendarScheduled],['Horas pendientes de disfrutar',totals.pending],
         ])
       if(y>274){doc.addPage();printHeader(person.display_name);y=39}
       doc.setFontSize(7.5);doc.setTextColor(75,85,99)
       doc.text('El saldo pendiente es acumulado e incluye las horas programadas que aún no se han disfrutado.',14,y-2)
+      if(totals.calendarRecovered!==totals.recoveredCurrent){
+        y+=4
+        if(y>274){doc.addPage();printHeader(person.display_name);y=39}
+        doc.setFontSize(7.5);doc.setTextColor(140,55,30)
+        doc.text('Recuperadas en el registro de '+options.year+': '+time(totals.recoveredCurrent)+
+          '. Diferencia con el cuadrante: '+time(totals.recoveredCurrent-totals.calendarRecovered)+'.',14,y-2)
+      }
       doc.setTextColor(0,0,0);y+=5
       const other=entries.filter(e=>!['EARNED','ADJUSTMENT_PLUS','REST_TAKEN'].includes(e.entry_type))
       if(other.length)addTable('Abonos y otros ajustes',['Fecha','Horas','Motivo','Estado'],other.map(e=>[

@@ -34,7 +34,7 @@ test('other section keeps original table and title',async()=>{
 
 test('Emerson totals include historical hours and distinguish planned recovery from actual',()=>{
  const actual=overtimeReportTotals(overtime,days,op,2026,'2026-12-07')
- assert.deepEqual(actual,{generated:4020,assigned:2880,unassigned:1140,recovered:2400,scheduled:480,pending:1620,available:1140,calendarRecovered:1920,calendarScheduled:480})
+ assert.deepEqual(actual,{generated:4020,generatedPrevious:630,generatedCurrent:3390,assigned:2880,unassigned:1140,recovered:2400,recoveredPrevious:480,recoveredCurrent:1920,scheduled:480,pending:1620,available:1140,calendarRecovered:1920,calendarScheduled:480})
  const next=overtimeReportTotals(overtime,days,op,2026,'2026-12-09')
  assert.equal(next.recovered,2880);assert.equal(next.pending,1140);assert.equal(next.calendarRecovered,2400);assert.equal(next.scheduled,0)
 })
@@ -45,6 +45,23 @@ test('actual payments, deductions and future credits are not double counted',()=
 })
 test('PDF has distinctly labeled totals under each table',async()=>{
  const doc=await buildStaffSectionPdf(opts);const txt=content(doc)
- for(const label of ['Total horas generadas','Total horas asignadas','Horas pendientes de asignar','Total horas recuperadas','Horas programadas','Horas pendientes de disfrutar','Total horas recuperadas 2026','Horas programadas 2026','Horas pendientes '])assert.ok(txt.includes(label),label)
+ for(const label of ['Generadas en 2025','Generadas en 2026','Total horas generadas','Total horas asignadas','Horas pendientes de','asignar','Total horas recuperadas','Horas programadas','Horas pendientes de disfrutar','Recuperadas en 2025','Total horas recuperadas','2026','Total recuperadas','acumuladas','Horas programadas 2026','Horas pendientes '])assert.ok(txt.includes(label),label)
  assert.equal(doc.getNumberOfPages(),1)
+})
+
+test('historical and current totals use dates, not the year that the recovered hours originated in',()=>{
+ const rows=[credit('old','2024-12-01',120,'Test'),credit('prior','2025-12-01',480,'Test'),credit('current','2026-01-01',600,'Test'),rest('r','2026-01-02',240,'prior','d')]
+ const totals=overtimeReportTotals(rows,[{id:'d',operator_id:op,work_date:'2026-01-02',state:'COMP_REST'}],op,2026,'2026-12-07')
+ assert.equal(totals.generatedPrevious,600)
+ assert.equal(totals.generatedCurrent,600)
+ assert.equal(totals.recoveredPrevious,0)
+ assert.equal(totals.recoveredCurrent,240)
+ assert.equal(totals.calendarRecovered,240)
+})
+test('unlinked current recovery remains in ledger totals and difference is disclosed',async()=>{
+ const rows=[...overtime,rest('unlinked','2026-10-01',60,'e7',null)]
+ const totals=overtimeReportTotals(rows,days,op,2026,'2026-12-07')
+ assert.equal(totals.recoveredCurrent,1980);assert.equal(totals.calendarRecovered,1920)
+ const doc=await buildStaffSectionPdf({...opts,overtime:rows})
+ assert.ok(content(doc).includes('Diferencia con el cuadrante'))
 })
