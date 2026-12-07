@@ -978,7 +978,7 @@ export default function StaffSchedulePage() {
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[440px] text-left text-xs">
                 <thead><tr className="border-b border-sky-200">
-                  <th className="p-2">Descanso</th><th className="p-2">Horas recuperadas</th>
+                  <th className="p-2">Día disfrutado</th><th className="p-2">Horas recuperadas</th>
                   <th className="p-2">Horas generadas el</th><th className="p-2">Vinculación</th>
                 </tr></thead>
                 <tbody>{restAudit.restDays.map(day=>{

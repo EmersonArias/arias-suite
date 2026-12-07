@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { existsSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+registerHooks({resolve(specifier,context,nextResolve){
+ if(specifier.startsWith('.')&&context.parentURL?.startsWith('file:')&&!/\.[a-z]+$/i.test(specifier)){
+   const candidate=new URL(specifier+'.ts',context.parentURL)
+   if(existsSync(fileURLToPath(candidate)))return nextResolve(candidate.href,context)
+ }
+ return nextResolve(specifier,context)
+}})
+const {buildStaffSectionPdf}=await import('../src/features/staff/staffSectionPdf.ts')
+const op='emerson'
+const credit=(id,entry_date,minutes,reason)=>({id,entry_date,minutes,reason,operator_id:op,entry_type:'EARNED'})
+const rest=(id,entry_date,minutes,source,schedule)=>({id,entry_date,minutes,reason:'Recuperación vinculada al cuadrante',operator_id:op,entry_type:'REST_TAKEN',compensates_entry_id:source,linked_schedule_entry_id:schedule})
+const overtime=[credit('e1','2025-12-13',150,'19:30–22:00; motivo sin especificar'),credit('e2','2025-12-14',480,'08:00–16:00; motivo sin especificar'),credit('e3','2026-01-10',480,'08:00–16:00; motivo sin especificar'),credit('e4','2026-04-02',240,'16:00–20:00; motivo sin especificar'),credit('e5','2026-06-13',480,'09:00–17:00; motivo sin especificar'),credit('e6','2026-07-25',480,'08:00–16:00; motivo sin especificar'),credit('e7','2026-08-08',600,'09:00–19:00 · Reemplazo por baja de Miguel'),credit('e8','2026-08-09',600,'09:00–19:00 · Reemplazo por baja de Miguel'),credit('e9','2026-08-27',30,'23:30–00:00; urgencia, hotel sin luz'),credit('e10','2026-08-28',180,'00:00–03:00; urgencia, hotel sin luz'),credit('e11','2026-11-02',90,'22:30–00:00 · Urgencia: reventón de tubos, planta -1'),credit('e12','2026-11-03',210,'00:00–03:30 · Urgencia: reventón de tubos, planta -1'),rest('r1','2025-12-18',480,'e2','d1'),rest('r2','2026-02-04',480,'e3','d2'),rest('r3','2026-09-25',480,'e5','d3'),rest('r4','2026-11-26',180,'e10','d4'),rest('r5','2026-11-26',90,'e11','d4'),rest('r6','2026-11-26',210,'e12','d4'),rest('r7','2026-11-27',480,'e6','d5'),rest('r8','2026-12-09',480,'e8','d6')]
+const days=['2025-12-18','2026-02-04','2026-09-25','2026-11-26','2026-11-27','2026-12-09'].map((work_date,i)=>({id:'d'+(i+1),work_date,operator_id:op,state:'COMP_REST'}))
+const opts={section:'EXTRAS',hotelName:'Hotel SB Diagonal Zero',year:2026,operators:[{id:op,display_name:'Emerson'}],days,overtime,operatorId:op}
+const content=doc=>doc.internal.pages.flat().join('\n')
+test('actual PDF separates generated, recovered and schedule recovery tables',async()=>{
+ const doc=await buildStaffSectionPdf(opts);const txt=content(doc)
+ for(const label of ['Operario: Emerson','Horas generadas','Horas recuperadas','Recuperaciones registradas en el cuadrante','Horas generadas el','18/12/2025','09/12/2026'])assert.ok(txt.includes(label),label)
+ assert.ok(!txt.includes('(Trabajador)'));assert.ok(!txt.includes('(Tipo)'));assert.ok(!txt.includes('Origen horas'));assert.ok(!txt.includes('Avisos:'))
+ if(process.env.ARIAS_TEST_PDF)writeFileSync(process.env.ARIAS_TEST_PDF,Buffer.from(doc.output('arraybuffer')))
+})
+test('all operators get separate headers and no omitted paid or adjustment rows',async()=>{
+ const doc=await buildStaffSectionPdf({...opts,operatorId:'ALL',operators:[...opts.operators,{id:'other',display_name:'Otro'}],overtime:[...overtime,{id:'paid',operator_id:op,entry_type:'PAID',entry_date:'2026-05-01',minutes:60,reason:'Abono de prueba'}]})
+ const txt=content(doc);assert.ok(txt.includes('Operario: Otro'));assert.ok(txt.includes('Abonos y otros ajustes'));assert.ok(txt.includes('Abono de prueba'))
+})
+test('other section keeps original table and title',async()=>{
+ const doc=await buildStaffSectionPdf({...opts,section:'VACACIONES',days:[]});const txt=content(doc);assert.ok(txt.includes('Vacaciones'));assert.ok(txt.includes('Trabajador'));assert.ok(!txt.includes('Horas generadas'))
+})
