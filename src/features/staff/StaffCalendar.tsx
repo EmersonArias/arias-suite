@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useHotelDay } from '../../shared/maintenance/useHotelDay'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   dateISO, fromISO, isoWeek, stateView,
@@ -55,7 +56,7 @@ function dayShort(entry?: StaffDay, compact = false) {
 }
 
 export default function StaffCalendar({ year, operators, days, holidays, operatorId, onYearChange, onEditDay, mode, focusDate, setMode, setFocusDate }: Props) {
-  const today = dateISO(new Date())
+  const today = useHotelDay()
   const month = Number(focusDate.slice(5, 7)) - 1
   const visiblePeople = useMemo(
     () => calendarPeople(operators,operatorId),
@@ -107,10 +108,13 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
         {week.map((day,i)=>{
           const outside = inMonth !== undefined && Number(day.slice(5,7)) !== inMonth+1
           const officialHoliday = officialHolidaySet.has(day) && !outside
+          const isToday = day === today && !outside
           return <div key={day}
-            title={officialHoliday ? 'Festivo del calendario · ' + day : undefined}
+            aria-current={isToday?'date':undefined}
+            title={isToday ? 'Hoy · '+day+(officialHoliday?' · Festivo del calendario':'') : officialHoliday ? 'Festivo del calendario · ' + day : undefined}
             className={'min-w-0 py-0.5 text-center text-[9px] font-semibold ' +
-              (outside?'bg-slate-100 text-slate-300':officialHoliday?'bg-blue-700 text-white':i>4?'text-rose-600':'text-slate-600')}>
+              (outside?'bg-slate-100 text-slate-300':officialHoliday?'bg-blue-700 text-white':isToday?'bg-amber-100 text-amber-950':i>4?'text-rose-600':'text-slate-600')+
+              (isToday?' rounded-sm ring-2 ring-inset ring-amber-500 font-extrabold':'')}>
             {weekdays[i]} {Number(day.slice(8))}
           </div>
         })}
@@ -128,7 +132,7 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
                 aria-label={person.display_name+', '+day+': '+dayShort(entry)}
                 className={'flex min-h-6 min-w-0 items-center justify-center overflow-hidden rounded-sm px-px text-center font-bold tracking-tighter hover:ring-1 hover:ring-sky-500 '+
                   (mini?'text-[8px] leading-[10px]':'text-[9px] leading-[10px] sm:min-h-8 sm:text-[11px]')+
-                  (entry?.state==='SHIFT' && isSplitShift(entry.start_time,entry.end_time) ? ' min-h-8 ' : ' ')+entryTone(entry)}>
+                  (entry?.state==='SHIFT' && isSplitShift(entry.start_time,entry.end_time) ? ' min-h-8 ' : ' ')+entryTone(entry)+(day===today?' ring-2 ring-inset ring-amber-500':'')}>
                 <span className={'block max-w-full '+(entry?.state==='SHIFT' && isSplitShift(entry.start_time,entry.end_time)
                   || entry?.state==='PUBLIC_HOLIDAY' || entry?.state==='COMP_REST'
                   ? 'whitespace-pre-line leading-[10px]' : 'truncate')}>{dayCode(entry)}</span>
@@ -165,7 +169,10 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
         <button type="button" className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border"
           onClick={() => navigateBy(-1)} aria-label="Período anterior"><ChevronLeft size={18}/></button>
         <div className="min-w-0 flex-1 text-center">
-          <div className="truncate text-xs font-bold sm:text-base">{periodLabel}</div>
+          <div aria-current={mode==='DIA'&&focusDate===today?'date':undefined}
+            className={'truncate text-xs font-bold sm:text-base '+(mode==='DIA'&&focusDate===today?'rounded-md bg-amber-100 px-1 ring-2 ring-inset ring-amber-500 text-amber-950':'')}>
+            {periodLabel}{mode==='DIA'&&focusDate===today?' · Hoy':''}
+          </div>
           {mode === 'DIA' && officialHolidaySet.has(focusDate) &&
             <span className="inline-block rounded bg-blue-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">Festivo del calendario</span>}
           {mode === 'MES' && <select aria-label="Elegir mes" className="mt-0.5 max-w-[150px] bg-transparent text-center text-[11px] text-slate-500"
@@ -211,6 +218,9 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
     </div>}
     <div className="mt-2 border-t border-slate-100 pt-1.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5" aria-label="Leyenda de estados del calendario">
+        <span className="inline-flex items-center gap-1 text-[9px] text-slate-600">
+          <span className="h-3 w-3 rounded-sm bg-amber-100 ring-2 ring-inset ring-amber-500" aria-hidden="true"/>Día actual
+        </span>
         <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-[9px] text-slate-600">
           <span className="rounded-sm bg-emerald-600 px-0.5 font-bold text-white">V</span> Disfrutadas
         </span>
