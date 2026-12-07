@@ -7,6 +7,7 @@ import { madridDay,workshopShift,type WorkshopDay } from '../workshopDailySchedu
 import WorkshopColorIcon,{type WorkshopIconName} from '../components/WorkshopColorIcon'
 import {useWorkshopUpdate} from '../../../shared/hooks/useWorkshopUpdate'
 import WorkshopAccountSetup from '../components/WorkshopAccountSetup'
+import WorkshopModuleSetup from '../components/WorkshopModuleSetup'
 const action='inline-flex min-h-12 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 hover:bg-slate-50'
 const tile='group flex min-h-[140px] flex-col items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white p-3 text-center font-semibold text-teal-900 hover:bg-teal-50'
 const grid='grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4'
@@ -73,6 +74,7 @@ export default function WorkshopReviewPage(){
  <h2 className="text-lg font-bold">Nuevos módulos</h2>
  <div className={grid}>{pendingModules.map(({name,detail,icon})=><button key={name} className={tile} aria-pressed={pending===name} onClick={()=>setPending(pending===name?null:name)}><WorkshopColorIcon name={icon}/>{name}<small className="font-normal text-slate-600">Pendiente de activación</small>{pending===name&&<small className="font-normal text-slate-700">{detail}</small>}</button>)}</div>
 
+ {hotel&&<WorkshopModuleSetup key={'modules:'+hotel.id} hotelId={hotel.id} hotelName={hotel.name}/>}
  {hotel&&<WorkshopAccountSetup key={hotel.id} hotelId={hotel.id} hotelName={hotel.name}/>}
  </main></div>
 }

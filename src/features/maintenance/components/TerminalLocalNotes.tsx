@@ -17,7 +17,7 @@ export default function TerminalLocalNotes({hotelId,userId,kind,workers}:{hotelI
  function save(e:FormEvent){e.preventDefault();if(!title.trim()||(!board&&!author))return;const now=new Date().toISOString();const entry:WorkshopEntry={id:editing??crypto.randomUUID(),kind,title:title.trim(),body:body.trim(),assignee:author,priority,due:board?due:'',createdAt:now,updatedAt:now,done:false};if(change(old=>editing?parseWorkshopEntries(JSON.stringify(old.map(x=>x.id===editing?{...entry,createdAt:x.createdAt,done:x.done}:x))):addWorkshopEntry(old,entry))){setSelected(entry.id);close()}}
  const visible=items.filter(x=>x.kind===kind&&(!board||x.done===archive))
  const current=visible.find(x=>x.id===selected)??visible[0]
- return <section className={'space-y-3 rounded-xl border bg-white p-3 '+(keyboard?'pb-[45vh]':'')} data-workshop-update-hold={form?'true':undefined}>
+ return <section className={'space-y-3 rounded-xl border bg-white p-3 '+(keyboard?'pb-[45vh]':'')} data-workshop-update-hold={form?'true':undefined} data-terminal-local-draft={form?'true':undefined}>
  <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold">{board?'Pizarra digital':'Diario del equipo'}</h2><div className="flex gap-2">{board&&<button className={btn} onClick={()=>{setArchive(v=>!v);setSelected(null)}}>{archive?'Ver activas':'Archivo'}</button>}<button className={btn+' bg-teal-100'} disabled={!available} onClick={()=>open()}>{board?'+ Nota':'+ Anotación'}</button></div></div>
  <p className="text-sm text-slate-600">Solo en este TPV y navegador. No se envía al exterior. No incluir datos de huéspedes.</p>
  {error&&<p role="alert" className="text-red-800">{error}</p>}
