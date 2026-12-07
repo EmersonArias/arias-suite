@@ -10,7 +10,7 @@ registerHooks({resolve(specifier,context,nextResolve){
  }
  return nextResolve(specifier,context)
 }})
-const {buildStaffSectionPdf,overtimeReportTotals}=await import('../src/features/staff/staffSectionPdf.ts')
+const {buildStaffSectionPdf,overtimeReportTotals,annualOvertimeStatement}=await import('../src/features/staff/staffSectionPdf.ts')
 const op='emerson'
 const credit=(id,entry_date,minutes,reason)=>({id,entry_date,minutes,reason,operator_id:op,entry_type:'EARNED'})
 const rest=(id,entry_date,minutes,source,schedule)=>({id,entry_date,minutes,reason:'Recuperación vinculada al cuadrante',operator_id:op,entry_type:'REST_TAKEN',compensates_entry_id:source,linked_schedule_entry_id:schedule})
@@ -20,8 +20,8 @@ const opts={section:'EXTRAS',hotelName:'Hotel SB Diagonal Zero',year:2026,operat
 const content=doc=>doc.internal.pages.flat().join('\n')
 test('actual PDF separates generated, recovered and schedule recovery tables',async()=>{
  const doc=await buildStaffSectionPdf(opts);const txt=content(doc)
- for(const label of ['Operario: Emerson','Horas generadas','Horas recuperadas','Recuperaciones registradas en el cuadrante','Horas generadas el','18/12/2025','09/12/2026'])assert.ok(txt.includes(label),label)
- assert.ok(!txt.includes('(Trabajador)'));assert.ok(!txt.includes('(Tipo)'));assert.ok(!txt.includes('Origen horas'));assert.ok(!txt.includes('Avisos:'))
+ for(const label of ['Operario: Emerson','Horas generadas','Horas recuperadas','Recuperaciones registradas en el cuadrante','Horas generadas el','13/12/2025','09/12/2026'])assert.ok(txt.includes(label),label)
+ assert.ok(!txt.includes('18/12/2025'));assert.ok(!txt.includes('14/12/2025'));assert.ok(!txt.includes('(Trabajador)'));assert.ok(!txt.includes('(Tipo)'));assert.ok(!txt.includes('Origen horas'));assert.ok(!txt.includes('Avisos:'))
  if(process.env.ARIAS_TEST_PDF)writeFileSync(process.env.ARIAS_TEST_PDF,Buffer.from(doc.output('arraybuffer')))
 })
 test('all operators get separate headers and no omitted paid or adjustment rows',async()=>{
@@ -45,7 +45,7 @@ test('actual payments, deductions and future credits are not double counted',()=
 })
 test('PDF has distinctly labeled totals under each table',async()=>{
  const doc=await buildStaffSectionPdf(opts);const txt=content(doc)
- for(const label of ['Generadas en 2025','Generadas en 2026','Total horas generadas','Total horas asignadas','Horas pendientes de','asignar','Total horas recuperadas','Horas programadas','Horas pendientes de disfrutar','Recuperadas de 2025','Recuperadas de 2026','Total horas recuperadas','2026','acumuladas','Horas programadas 2026','Horas pendientes ','Saldo al iniciar 2026','Pendientes de 2025','Pendientes de 2026'])assert.ok(txt.includes(label),label)
+ for(const label of ['Arrastre de 2025','Generadas en 2026','Total a compensar','Total horas asignadas','Horas pendientes de','asignar','Total horas recuperadas','Horas programadas','Recuperadas de 2025','Recuperadas de 2026','Arrastre al inicio de 2026 por'])assert.ok(txt.includes(label),label)
  assert.equal(doc.getNumberOfPages(),1)
 })
 
@@ -72,4 +72,28 @@ test('actual 2026 recoveries distinguish prior credits, current credits, unknown
  const t=overtimeReportTotals(rows,allDays,op,2026,'2026-12-07')
  assert.equal(t.calendarFromPrevious,90);assert.equal(t.calendarFromCurrent,1920);assert.equal(t.calendarUnknownOrigin,30)
  assert.equal(t.calendarRecovered,2040);assert.equal(t.calendarScheduled,540);assert.equal(t.pendingPrevious,60);assert.equal(t.pendingCurrent,1470);assert.equal(t.pendingUnknownOrigin,-30);assert.equal(t.pending,t.pendingPrevious+t.pendingCurrent+t.pendingUnknownOrigin)
+})
+
+test('annual statement excludes closed historical movements and reconciles the opening balance',()=>{
+ const a=annualOvertimeStatement(overtime,days,op,2026,'2026-12-07')
+ assert.deepEqual([...a.carryByYear],[['2025',150]])
+ assert.deepEqual(a.carryRows.map(r=>[r.source.id,r.minutes]),[['e1',150]])
+ assert.equal(a.openingBalance,150);assert.equal(a.openingUnattributed,0);assert.equal(a.generated,3390);assert.equal(a.total,3540)
+ assert.equal(a.recovered,1920);assert.equal(a.recoveredPrior,0);assert.equal(a.recoveredCurrent,1920);assert.equal(a.scheduled,480)
+ assert.equal(a.assigned,2400);assert.equal(a.pending,1620);assert.equal(a.unassigned,1140)
+ assert.equal(a.rest.some(r=>r.entry_date.startsWith('2025')),false)
+ const future=annualOvertimeStatement(overtime,days,op,2026,'2026-12-09')
+ assert.equal(future.recovered,2400);assert.equal(future.pending,1140);assert.equal(future.scheduled,0)
+})
+test('carryover preserves all original years and partial historical recoveries',()=>{
+ const rows=[credit('a','2023-12-01',180,'old'),credit('b','2024-12-01',300,'old'),credit('c','2025-12-01',600,'old'),credit('d','2026-01-01',480,'new'),rest('r1','2024-02-01',60,'a','d1'),rest('r2','2025-02-01',300,'b','d2'),rest('r3','2026-02-01',120,'c','d3'),rest('r4','2026-12-09',60,'a','d4')]
+ const a=annualOvertimeStatement(rows,[],op,2026,'2026-12-07')
+ assert.deepEqual([...a.carryByYear],[['2023',120],['2025',600]])
+ assert.equal(a.openingBalance,720);assert.equal(a.total,1200);assert.equal(a.recoveredPrior,120);assert.equal(a.recoveredCurrent,0);assert.equal(a.pending,1080);assert.equal(a.unassigned,1020)
+})
+test('unlinked historical debit is disclosed, never silently allocated to a year',()=>{
+ const rows=[credit('a','2025-12-01',480,'old'),rest('r1','2025-12-05',120,null,null)]
+ const a=annualOvertimeStatement(rows,[],op,2026,'2026-12-07')
+ assert.equal(a.openingBalance,360);assert.equal(a.openingUnattributed,-120);assert.equal(a.total,360);assert.equal(a.pending,360)
+ assert.equal(a.carryRows[0].minutes,480)
 })

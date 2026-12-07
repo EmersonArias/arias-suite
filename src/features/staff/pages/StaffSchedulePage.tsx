@@ -13,7 +13,7 @@ import {
   type StaffDay, type StaffNote, type StaffOperator,
   type StaffOvertime, type StaffVacation,
 } from '../staffModel'
-import { groupConsecutiveDays, groupVacationPeriods, loadAllStaffDays } from '../staffData'
+import { groupConsecutiveDays, groupVacationPeriods, loadAllStaffDays, loadAllStaffOvertime } from '../staffData'
 import StaffCalendar from '../StaffCalendar'
 import type { CalendarMode } from '../staffCalendarLayout'
 import StaffReport from '../StaffReport'
@@ -231,8 +231,7 @@ export default function StaffSchedulePage() {
         startDate:String(year-1)+'-12-01',
         endDate:String(year+1)+'-01-31',
       }),
-      supabase.from('staff_overtime_ledger').select('*').eq('hotel_id',hotel.id)
-        .lte('entry_date',String(year)+'-12-31').order('entry_date',{ascending:false}),
+      loadAllStaffOvertime(hotel.id,String(year)+'-12-31'),
       supabase.from('staff_vacation_years').select('*').eq('hotel_id',hotel.id).eq('year',year),
       demo?Promise.resolve({data:[],error:null}):supabase.from('staff_private_notes').select('*').eq('hotel_id',hotel.id),
       supabase.from('staff_calendar_holidays').select('holiday_date,label').eq('hotel_id',hotel.id)

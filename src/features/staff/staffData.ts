@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase'
-import { vacationOriginYear, type StaffDay } from './staffModel'
+import { vacationOriginYear, type StaffDay, type StaffOvertime } from './staffModel'
 
 type DayScope = {
   hotelId?: string
@@ -33,6 +33,21 @@ export async function loadAllStaffDays(scope: DayScope) {
   return { data: [] as StaffDay[], error: new Error('Demasiados registros. Acota el período.') }
 }
 
+/** The opening balance requires every historical ledger page, not just the first 1000 rows. */
+export async function loadAllStaffOvertime(hotelId:string,endDate:string){
+  const all:StaffOvertime[]=[]
+  const pageSize=500
+  for(let offset=0;offset<100000;offset+=pageSize){
+    const result=await supabase.from('staff_overtime_ledger').select('*').eq('hotel_id',hotelId)
+      .lte('entry_date',endDate).order('entry_date',{ascending:false}).order('id',{ascending:true})
+      .range(offset,offset+pageSize-1)
+    if(result.error)return {data:[] as StaffOvertime[],error:result.error}
+    const page=(result.data??[]) as StaffOvertime[]
+    all.push(...page)
+    if(page.length<pageSize)return {data:all,error:null}
+  }
+  return {data:[] as StaffOvertime[],error:new Error('Demasiados movimientos de horas. Revisa el histórico.')}
+}
 export type StaffPeriod = {
   start: string
   end: string
