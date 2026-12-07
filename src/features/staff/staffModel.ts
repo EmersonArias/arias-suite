@@ -7,7 +7,7 @@ export type StaffDay = {
   id: string; hotel_id: string; operator_id: string; work_date: string;
   state: string; start_time: string | null; end_time: string | null;
   planned_minutes: number | null; actual_minutes: number | null;
-  actual_confirmed: boolean; justification: string;
+  actual_confirmed: boolean; justification: string; updated_at?:string;
   source_kind: string; source_code: string | null;
   vacation_origin_year: number | null;
   holiday_source_date: string | null;

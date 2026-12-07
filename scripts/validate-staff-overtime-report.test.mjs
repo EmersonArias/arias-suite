@@ -111,3 +111,14 @@ test('Antonio partial recovery appears in calendar PDF totals without double deb
  assert.ok(txt.includes('26/05/2026'));assert.ok(txt.includes('Parcial'));assert.ok(!txt.includes('Diferencia con el cuadrante'))
  if(process.env.ARIAS_ANTONIO_TEST_PDF)writeFileSync(process.env.ARIAS_ANTONIO_TEST_PDF,Buffer.from(doc.output('arraybuffer')))
 })
+
+test('new linked partial recovery splits its hours by origin year in annual PDF totals',async()=>{
+ const source1={...credit('previous','2025-12-13',150,'Arrastre'),hotel_id:'h'}
+ const source2={...credit('current','2026-04-02',180,'Generadas'),hotel_id:'h'}
+ const shift={id:'shift',hotel_id:'h',operator_id:op,work_date:'2026-05-26',state:'SHIFT',start_time:'10:00',end_time:'18:00',planned_minutes:480,comp_rest_minutes:120}
+ const rows=[source1,source2,{...rest('r1','2026-05-26',60,'previous','shift'),hotel_id:'h'},{...rest('r2','2026-05-26',60,'current','shift'),hotel_id:'h'}]
+ const a=annualOvertimeStatement(rows,[shift],op,2026,'2026-12-07')
+ assert.equal(a.total,330);assert.equal(a.recovered,120);assert.equal(a.pending,210);assert.equal(a.totals.calendarRecovered,120);assert.equal(a.totals.calendarFromPrevious,60);assert.equal(a.totals.calendarFromCurrent,60)
+ const doc=await buildStaffSectionPdf({...opts,days:[shift],overtime:rows})
+ assert.ok(content(doc).includes('Parcial'));assert.ok(!content(doc).includes('Diferencia con el cuadrante'))
+})

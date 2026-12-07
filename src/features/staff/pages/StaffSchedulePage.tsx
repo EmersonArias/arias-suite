@@ -35,7 +35,7 @@ type DayEditor = {
   justification:string;
   vacation_taken_confirmed:boolean; vacation_origin_year:string;
   holiday_source_date:string; comp_source_entry_id:string; comp_rest_hours:string;
-  comp_allocations: Record<string,number>; target_minutes:number;
+  comp_allocations: Record<string,number>; target_minutes:number; partial_mode:boolean; partial_hours:string; expected_updated_at:string|null;
 }
 const tabs: Array<{id:PageTab;label:string;mobile:string}> = [
   {id:'CUADRANTE',label:'Cuadrante',mobile:'Turnos'}, {id:'ANUAL',label:'Resumen anual',mobile:'Resumen'},
@@ -296,8 +296,13 @@ export default function StaffSchedulePage() {
   const selectableHolidays=dayEditor?holidays.filter(date=>
     date.startsWith(dayEditor.work_date.slice(0,4))||date===dayEditor.holiday_source_date):[]
   const availableHolidays=selectableHolidays.filter(date=>!usedHolidays.has(dayEditor?.operator_id+"|"+date)||date===dayEditor?.holiday_source_date)
+  const editingShift=dayEditor?byDay.get(dayEditor.operator_id+'|'+dayEditor.work_date):undefined
+  const existingPartial=editingShift?.state==='SHIFT'&&!!editingShift.comp_rest_minutes
+  const historicRecovery=dayEditor?overtime.filter(e=>e.operator_id===dayEditor.operator_id&&e.entry_date===dayEditor.work_date&&e.entry_type==='REST_TAKEN'&&e.linked_schedule_entry_id==null):[]
+  const canPartial=editingShift?.state==='SHIFT'&&plannedMinutes(editingShift)>1&&!historicRecovery.length
+  const partialMode=dayEditor?.state==='SHIFT'&&dayEditor.partial_mode
   const earnedEntries=dayEditor?overtime.filter(e=>e.operator_id===dayEditor.operator_id&&
-    ['EARNED','ADJUSTMENT_PLUS'].includes(e.entry_type)).map(e=>{
+    ['EARNED','ADJUSTMENT_PLUS'].includes(e.entry_type)&&(!partialMode||e.entry_date<=dayEditor.work_date)).map(e=>{
        const taken=overtime.filter(t=>t.compensates_entry_id===e.id&&
          (!byDay.get(dayEditor.operator_id+'|'+dayEditor.work_date)?.id || t.linked_schedule_entry_id!==byDay.get(dayEditor.operator_id+'|'+dayEditor.work_date)?.id))
          .reduce((sum,t)=>sum+t.minutes,0)
@@ -412,7 +417,10 @@ export default function StaffSchedulePage() {
        comp_source_entry_id:row?.comp_source_entry_id??'',
        comp_allocations:Object.fromEntries(overtime.filter(e=>e.linked_schedule_entry_id===row?.id
          &&e.compensates_entry_id&&e.entry_type==='REST_TAKEN').map(e=>[e.compensates_entry_id!,e.minutes])),
-       target_minutes:row?.state==='COMP_REST'?(row.comp_rest_minutes??480):
+       partial_mode:row?.state==='SHIFT'&&!!row.comp_rest_minutes,
+       partial_hours:row?.state==='SHIFT'&&row.comp_rest_minutes?String(row.comp_rest_minutes/60):'1',
+       expected_updated_at:row?.updated_at??null,
+       target_minutes:row?.state==='SHIFT'&&row.comp_rest_minutes?row.comp_rest_minutes:row?.state==='COMP_REST'?(row.comp_rest_minutes??480):
          row?.state==='SHIFT'?(row.planned_minutes??480):480,
        comp_rest_hours:row?.comp_rest_minutes?String(row.comp_rest_minutes/60):'8',
        vacation_origin_year:row?.vacation_origin_year==null
@@ -447,6 +455,28 @@ export default function StaffSchedulePage() {
     if(dayEditor.state==='PUBLIC_HOLIDAY' &&
       (!dayEditor.holiday_source_date||!availableHolidays.includes(dayEditor.holiday_source_date))){
       setDayEditorError('Selecciona uno de los festivos pendientes de este trabajador.');return
+    }
+    if(existingPartial||dayEditor.partial_mode){
+      if(dayEditor.state!=='SHIFT'||!editingShift||!canPartial){
+        setDayEditorError('Quita primero la recuperación parcial sin modificar el turno.');return
+      }
+      if(start!==editingShift.start_time?.slice(0,5)||end!==editingShift.end_time?.slice(0,5)){
+        setDayEditorError('Guarda el horario previsto antes de registrar una recuperación parcial.');return
+      }
+      if(dayEditor.partial_mode&&(!Number.isInteger(dayEditor.target_minutes)||dayEditor.target_minutes<=0||dayEditor.target_minutes>=plannedMinutes(editingShift)||
+        restRemaining!==0||restAllocated>restGlobalAvailable||Object.entries(dayEditor.comp_allocations).some(([id,n])=>n<=0||!earnedEntries.some(e=>e.id===id&&e.remaining>=n)))){
+        setDayEditorError('Selecciona las horas de origen y una duración inferior al turno completo.');return
+      }
+      setBusy(true);setError('');setDayEditorError('')
+      const result=await supabase.rpc('staff_schedule_partial_recovery',{
+        p_hotel_id:hotel.id,p_operator_id:dayEditor.operator_id,p_work_date:dayEditor.work_date,
+        p_expected_updated_at:dayEditor.expected_updated_at,
+        p_allocations:dayEditor.partial_mode?Object.entries(dayEditor.comp_allocations).filter(([,n])=>n>0)
+          .map(([sourceId,minutes])=>({sourceId,minutes})):[],
+      })
+      if(result.error)setDayEditorError(result.error.message)
+      else{setDayEditor(null);setSuccess(dayEditor.partial_mode?'Recuperación parcial guardada: '+hours(restAllocated):'Recuperación parcial retirada; saldo devuelto.');await reload()}
+      setBusy(false);return
     }
     if(dayEditor.state==='COMP_REST'){
       if(restRemaining!==0||restAllocated<=0||restAllocated>restGlobalAvailable||
@@ -992,7 +1022,7 @@ export default function StaffSchedulePage() {
                       return origin?asDisplayDate(origin.entry_date)+' ('+hours(e.minutes)+')':'Origen sin localizar'
                     }).join(' + '):'Sin origen identificado'}</td>
                     <td className={'p-2 '+(past?'font-semibold text-amber-900':'text-emerald-800')}>
-                      {partial?'Parcial · histórico por fecha':past?past.historicalMovements.length?'Movimiento antiguo sin enlace':'Pendiente de vincular':'Vinculado'}
+                      {partial?(applied.every(e=>e.linked_schedule_entry_id===day.id)?'Parcial · vinculado':'Parcial · histórico por fecha'):past?past.historicalMovements.length?'Movimiento antiguo sin enlace':'Pendiente de vincular':'Vinculado'}
                     </td>
                   </tr>
                 })}
@@ -1604,8 +1634,8 @@ export default function StaffSchedulePage() {
           <h2 className="font-bold">Editar jornada · {asDisplayDate(dayEditor.work_date)}</h2>
           <p className="mt-0.5 text-sm text-slate-500">{operators.find(o=>o.id===dayEditor.operator_id)?.display_name}</p>
           <div className="mt-2 space-y-2 sm:mt-4 sm:space-y-3">
-            <label className="block text-xs font-medium">Estado<select className={baseInput+' mt-1'} value={dayEditor.state} onChange={e=>setDayEditor({...dayEditor,state:e.target.value,justification:dayEditor.state==='UNJUSTIFIED_ABSENCE'?'UNKNOWN':dayEditor.justification})}>{staffStateOptions.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
-            {dayEditor.state==='SHIFT'&&<div className="space-y-2">
+            <label className="block text-xs font-medium">Estado<select className={baseInput+' mt-1'} value={dayEditor.state} disabled={!!existingPartial} onChange={e=>setDayEditor({...dayEditor,state:e.target.value,partial_mode:false,comp_allocations:{},target_minutes:editingShift?.state==='COMP_REST'?(editingShift.comp_rest_minutes??480):editingShift?.state==='SHIFT'?(plannedMinutes(editingShift)||480):480,justification:dayEditor.state==='UNJUSTIFIED_ABSENCE'?'UNKNOWN':dayEditor.justification})}>{staffStateOptions.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+            {dayEditor.state==='SHIFT'&&<fieldset disabled={!!existingPartial||!!partialMode} className="space-y-2 disabled:opacity-70">
               <p className="text-xs font-semibold text-slate-700">Horario previsto</p>
               <div role="group" aria-label="Elegir turno previsto" className="grid grid-cols-2 gap-1.5">
                 {shiftPresets.map(preset=>{
@@ -1652,7 +1682,7 @@ export default function StaffSchedulePage() {
                     : 'Revisa el horario'
                 }</strong>
               </p>
-            </div>}
+            </fieldset>}
             {dayEditor.state==='SHIFT'&&isSplitShift(normalizeDigitalTime(dayEditor.start_time),
               normalizeDigitalTime(dayEditor.end_time))&&<p className="rounded-md bg-sky-50 px-2 py-1.5 text-xs text-sky-900">
               Turno partido: <strong>09:00–13:00 y 15:00–19:00</strong>.
@@ -1683,9 +1713,32 @@ export default function StaffSchedulePage() {
                 Revisa cuál corresponde antes de guardar.
               </p>}
             </div>}
-            {dayEditor.state==='COMP_REST'&&<div className="rounded-lg border border-sky-300 bg-sky-50 p-3">
-              <h3 className="text-sm font-semibold text-sky-950">Repartir horas para descansar la jornada completa</h3>
-              <p className="mt-1 text-xs text-sky-900">Jornada a compensar: <strong>{hours(dayEditor.target_minutes)}</strong>.
+            {dayEditor.state==='SHIFT'&&<div className="rounded-lg border border-sky-200 bg-sky-50 p-3">
+              <h3 className="text-sm font-bold text-sky-950">Recuperación parcial de horas</h3>
+              {historicRecovery.length>0?<p className="mt-1 text-xs text-sky-900">
+                Recuperación histórica ya registrada: {hours(historicRecovery.reduce((n,e)=>n+e.minutes,0))}. No se vuelve a descontar.
+              </p>:canPartial?<><label className="mt-2 flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" checked={dayEditor.partial_mode} onChange={e=>{
+                  const checked=e.target.checked
+                  const target=checked?Math.min(60,Math.max(1,plannedMinutes(editingShift!)-1)):0
+                  setDayEditor({...dayEditor,partial_mode:checked,partial_hours:String(target/60),target_minutes:target,comp_allocations:{}})
+                }}/> {existingPartial?'Mantener recuperación parcial':'Registrar recuperación parcial'}
+              </label>
+              {!dayEditor.partial_mode&&existingPartial&&<p className="mt-2 text-xs font-semibold text-amber-900">Al guardar se retirará la recuperación y se devolverán las horas al saldo. El turno se conserva.</p>}
+              {dayEditor.partial_mode&&<>
+                <label className="mt-2 block text-xs font-medium">Horas que se recuperan (decimal)
+                  <input type="number" inputMode="decimal" min="0.0166667" max={(plannedMinutes(editingShift!)-1)/60} step="any"
+                    className={baseInput+' mt-1'} value={dayEditor.partial_hours}
+                    onChange={e=>{const value=e.target.value;setDayEditor({...dayEditor,partial_hours:value,target_minutes:Math.round(Number(value)*60),comp_allocations:{}})}}/>
+                </label>
+                <p className="mt-2 text-xs text-sky-950">Jornada prevista: <strong>{hours(plannedMinutes(editingShift!))}</strong> · Horas de trabajo: <strong>{hours(Math.max(0,plannedMinutes(editingShift!)-dayEditor.target_minutes))}</strong> · Recuperación: <strong>{hours(dayEditor.target_minutes)}</strong>.</p>
+                <p className="mt-1 text-[11px] text-slate-600">El horario previsto se conserva; no se generan fichajes. Si cambias la cantidad, vuelve a elegir los orígenes.</p>
+              </>}
+              </>:<p className="mt-1 text-xs text-slate-600">Guarda primero el turno previsto y vuelve a abrir esta jornada para registrar una recuperación parcial.</p>}
+            </div>}
+            {(dayEditor.state==='COMP_REST'||partialMode)&&<div className="rounded-lg border border-sky-300 bg-sky-50 p-3">
+              <h3 className="text-sm font-semibold text-sky-950">{partialMode?'Seleccionar horas de origen':'Repartir horas para descansar la jornada completa'}</h3>
+              <p className="mt-1 text-xs text-sky-900">Horas a compensar: <strong>{hours(dayEditor.target_minutes)}</strong>.
                 Selecciona uno o varios registros pendientes. Solo se descontará la parte necesaria de cada uno.</p>
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs"><div>Saldo disponible: <strong>{hours(restGlobalAvailable)}</strong></div><div>Saldo tras selección: <strong>{hours(restGlobalAvailable-restAllocated)}</strong></div></div>
               <div className="mt-3 space-y-2">
@@ -1726,7 +1779,7 @@ export default function StaffSchedulePage() {
                 (restRemaining===0?'bg-emerald-100 text-emerald-950':'bg-amber-100 text-amber-950')}>
                 Has seleccionado {hours(restAllocated)} de {hours(dayEditor.target_minutes)}.
                 {restRemaining>0?' Faltan '+hours(restRemaining)+'; escoge horas de otro día.':
-                  restRemaining===0?' Jornada cubierta. Puedes guardar.':' Has excedido la jornada.'}
+                  restRemaining===0?(partialMode?' Recuperación cubierta. Puedes guardar.':' Jornada cubierta. Puedes guardar.'):' Has excedido la jornada.'}
               </div>
               <p className="mt-2 text-xs text-sky-950">Ejemplo: si hay 10 h disponibles y necesitas 8 h,
                 se descuentan 8 h y quedan 2 h para otro día.</p>
@@ -1755,7 +1808,7 @@ export default function StaffSchedulePage() {
                 <option value="UNKNOWN">Sin verificar</option><option value="PENDING">Pendiente</option><option value="DOCUMENTED">Documentada</option><option value="UNJUSTIFIED">No justificada</option></select></label>}
           </div>
           {dayEditorError&&<p role="alert" className="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{dayEditorError}</p>}
-          <div className="mt-3 flex justify-end gap-2 sm:mt-5"><button className="rounded-lg border px-3 py-2 text-sm" onClick={()=>setDayEditor(null)}>Cancelar</button><button disabled={busy||(dayEditor.state==='COMP_REST'&&restRemaining!==0)} className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white" onClick={()=>void saveDay()}>Guardar jornada</button></div>
+          <div className="mt-3 flex justify-end gap-2 sm:mt-5"><button className="rounded-lg border px-3 py-2 text-sm" onClick={()=>setDayEditor(null)}>Cancelar</button><button disabled={busy||((dayEditor.state==='COMP_REST'||partialMode)&&restRemaining!==0)||(partialMode&&(!editingShift||!Number.isInteger(dayEditor.target_minutes)||dayEditor.target_minutes<=0||dayEditor.target_minutes>=plannedMinutes(editingShift)))} className="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white" onClick={()=>void saveDay()}>Guardar jornada</button></div>
         </section>
       </div>}
     </div>

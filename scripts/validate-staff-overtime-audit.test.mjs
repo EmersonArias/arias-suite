@@ -43,3 +43,13 @@ test('Antonio partial recovery preserves eight-hour shift and does not create an
  }
  assert.equal(partialRecoveryByDay([shift,{...shift,id:'duplicate'}],movements).size,0)
 })
+
+test('new linked partial recovery is counted exactly once and invalid links remain discrepancies',()=>{
+ const shift={id:'s',hotel_id:'h',operator_id:op,work_date:'2026-05-26',state:'SHIFT',start_time:'10:00',end_time:'18:00',planned_minutes:480,comp_rest_minutes:120}
+ const e1={...earned('e1','2025-12-13',60),hotel_id:'h'},e2={...earned('e2','2026-04-02',120),hotel_id:'h'}
+ const r1={...rest('r1','2026-05-26','e1','s',60),hotel_id:'h'},r2={...rest('r2','2026-05-26','e2','s',60),hotel_id:'h'}
+ const a=auditCompensatoryRest([shift],[e1,e2,r1,r2],op,2026)
+ assert.equal(a.partialByDay.get('s').length,2);assert.equal(a.restDays.length,1);assert.equal(a.compensated,120);assert.equal(a.issues.length,0)
+ const wrong=auditCompensatoryRest([{...shift,comp_rest_minutes:60}],[e1,e2,r1,r2],op,2026)
+ assert.equal(wrong.partialByDay.size,0);assert.equal(wrong.issues.length,2)
+})

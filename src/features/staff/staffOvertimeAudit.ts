@@ -1,6 +1,6 @@
 import { plannedMinutes, type StaffDay, type StaffOvertime } from './staffModel'
 
-/** Historical partial recoveries already deducted in the ledger. Match by operator,
+/** Partial recoveries already deducted in the ledger. Match by operator,
  * hotel and date, retaining the original shift and never creating a second debit. */
 export function partialRecoveryByDay(days:StaffDay[],ledger:StaffOvertime[]){
  const result=new Map<string,StaffOvertime[]>()
@@ -21,11 +21,11 @@ export function partialRecoveryByDay(days:StaffDay[],ledger:StaffOvertime[]){
    if(dayCounts.get(k)!==1||!rows.length)continue
    if(rows.some(e=>{
      const source=credits.get(e.compensates_entry_id??'')
-     return e.linked_schedule_entry_id!=null||!source||source.operator_id!==day.operator_id||
+     return (e.linked_schedule_entry_id!=null&&e.linked_schedule_entry_id!==day.id)||!source||source.operator_id!==day.operator_id||
        source.hotel_id!==day.hotel_id||source.entry_date>e.entry_date||e.minutes<=0
    }))continue
    const minutes=rows.reduce((n,e)=>n+e.minutes,0)
-   if(minutes<plannedMinutes(day))result.set(day.id,rows)
+   if(minutes<plannedMinutes(day)&& (rows.every(e=>e.linked_schedule_entry_id==null) || (rows.every(e=>e.linked_schedule_entry_id===day.id)&&day.comp_rest_minutes===minutes)))result.set(day.id,rows)
  }
  return result
 }

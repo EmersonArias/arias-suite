@@ -64,3 +64,13 @@ test('partial recovery displays work and recovery durations without changing the
  const daily=render('DIA',{year:2026,focusDate:date,days:[shift],overtime})
  assert.match(daily,/6 h de turno \+ R 2 h/)
 })
+
+test('a newly saved partial recovery shows work and recovery durations in every calendar mode',()=>{
+ const date='2026-05-26'
+ const shift={id:'s',hotel_id:'h',operator_id:'one',work_date:date,state:'SHIFT',start_time:'10:00',end_time:'18:00',planned_minutes:480,comp_rest_minutes:120}
+ const overtime=[{id:'e',hotel_id:'h',operator_id:'one',entry_date:'2026-04-02',entry_type:'EARNED',minutes:120},{id:'r',hotel_id:'h',operator_id:'one',entry_date:date,entry_type:'REST_TAKEN',minutes:120,compensates_entry_id:'e',linked_schedule_entry_id:'s'}]
+ for(const mode of ['DIA','SEMANA','MES','ANO']){
+  const html=render(mode,{year:2026,focusDate:date,days:[shift],overtime})
+  assert.match(html,/6 h de turno \+ R 2 h/,mode)
+ }
+})
