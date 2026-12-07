@@ -39,7 +39,18 @@ export function overtimeReportTotals(entries:StaffOvertime[],days:StaffDay[],ope
     .reduce((n,d)=>n+sum(audit.movementsByDay.get(d.id)??[]),0)
   const calendarRecovered=calendarMinutes(false)
   const calendarScheduled=calendarMinutes(true)
-  return {generated,generatedPrevious,generatedCurrent,assigned,unassigned:generated-assigned,recovered,recoveredPrevious,recoveredCurrent,scheduled,pending,available,calendarRecovered,calendarScheduled}
+  // Classify actual recoveries by the date of the linked credit, not by the recovery year.
+  const creditById=new Map(credit.map(e=>[e.id,e]))
+  const actualCalendar=audit.restDays.filter(d=>d.work_date<=today)
+    .flatMap(d=>(audit.movementsByDay.get(d.id)??[]).map(e=>({e,day:d.work_date})))
+  let calendarFromPrevious=0,calendarFromCurrent=0,calendarUnknownOrigin=0
+  for(const {e,day} of actualCalendar){
+    const origin=creditById.get(e.compensates_entry_id??'')
+    if(!origin||e.entry_date!==day||origin.entry_date>day)calendarUnknownOrigin+=e.minutes
+    else if(origin.entry_date<yearStart)calendarFromPrevious+=e.minutes
+    else calendarFromCurrent+=e.minutes
+  }
+  return {generated,generatedPrevious,generatedCurrent,assigned,unassigned:generated-assigned,recovered,recoveredPrevious,recoveredCurrent,scheduled,pending,available,calendarRecovered,calendarScheduled,calendarFromPrevious,calendarFromCurrent,calendarUnknownOrigin}
 }
 export async function buildStaffSectionPdf(options:{
   section:'EXTRAS'|'VACACIONES'|'BAJAS',
@@ -77,7 +88,6 @@ export async function buildStaffSectionPdf(options:{
         return years.length===1?years[0]:'años anteriores'
       }
       const generatedPriorLabel=priorLabel(['EARNED','ADJUSTMENT_PLUS'])
-      const recoveredPriorLabel=priorLabel(['REST_TAKEN'])
       const addSummary=(items:[string,number][],label:string)=>{
         const w=182/items.length, padding=2
         doc.setFont('helvetica','normal');doc.setFontSize(7.5)
@@ -133,7 +143,7 @@ export async function buildStaffSectionPdf(options:{
       addTable('Horas recuperadas',['Fecha','Horas','Motivo','Estado'],recovered.map(e=>
         [display(e.entry_date),time(e.minutes),e.reason,recoveryStatus(e.entry_date)]
       ),[27,19,104,32],[
-        ['Total horas recuperadas',totals.recovered],['Horas programadas',totals.scheduled],['Horas pendientes de disfrutar',totals.pending],
+        ['Total horas recuperadas acumuladas',totals.recovered],['Horas programadas',totals.scheduled],['Horas pendientes de disfrutar',totals.pending],
       ])
       const audit=auditCompensatoryRest(options.days,entries,person.id,options.year)
       addTable('Recuperaciones registradas en el cuadrante · '+options.year,
@@ -149,11 +159,17 @@ export async function buildStaffSectionPdf(options:{
             }).join(' + '):'Sin origen identificado',
           ]
         }),[42,38,102],[
-          ['Recuperadas en '+recoveredPriorLabel,totals.recoveredPrevious],['Total horas recuperadas '+options.year,totals.calendarRecovered],['Total recuperadas acumuladas',totals.recovered],['Horas programadas '+options.year,totals.calendarScheduled],['Horas pendientes de disfrutar',totals.pending],
+          ['Recuperadas de '+generatedPriorLabel+' en '+options.year,totals.calendarFromPrevious],['Recuperadas de '+options.year+' en '+options.year,totals.calendarFromCurrent],['Total horas recuperadas '+options.year,totals.calendarRecovered],['Horas programadas '+options.year,totals.calendarScheduled],['Horas pendientes de disfrutar',totals.pending],
         ])
       if(y>274){doc.addPage();printHeader(person.display_name);y=39}
       doc.setFontSize(7.5);doc.setTextColor(75,85,99)
       doc.text('El saldo pendiente es acumulado e incluye las horas programadas que aún no se han disfrutado.',14,y-2)
+      if(totals.calendarUnknownOrigin){
+        y+=4
+        if(y>274){doc.addPage();printHeader(person.display_name);y=39}
+        doc.setFontSize(7.5);doc.setTextColor(140,55,30)
+        doc.text('Horas recuperadas con origen sin verificar: '+time(totals.calendarUnknownOrigin)+'.',14,y-2)
+      }
       if(totals.calendarRecovered!==totals.recoveredCurrent){
         y+=4
         if(y>274){doc.addPage();printHeader(person.display_name);y=39}
