@@ -34,18 +34,18 @@ test('other section keeps original table and title',async()=>{
 
 test('Emerson totals include historical hours and distinguish planned recovery from actual',()=>{
  const actual=overtimeReportTotals(overtime,days,op,2026,'2026-12-07')
- assert.deepEqual(actual,{generated:4020,generatedPrevious:630,generatedCurrent:3390,assigned:2880,unassigned:1140,recovered:2400,recoveredPrevious:480,recoveredCurrent:1920,scheduled:480,pending:1620,available:1140,calendarRecovered:1920,calendarScheduled:480,calendarFromPrevious:0,calendarFromCurrent:1920,calendarUnknownOrigin:0})
+ assert.deepEqual(actual,{generated:4020,generatedPrevious:630,generatedCurrent:3390,assigned:2880,unassigned:1140,recovered:2400,recoveredPrevious:480,recoveredCurrent:1920,scheduled:480,pending:1620,available:1140,calendarRecovered:1920,calendarScheduled:480,calendarFromPrevious:0,calendarFromCurrent:1920,calendarUnknownOrigin:0,openingBalance:150,pendingPrevious:150,pendingCurrent:1470,pendingUnknownOrigin:0})
  const next=overtimeReportTotals(overtime,days,op,2026,'2026-12-09')
- assert.equal(next.recovered,2880);assert.equal(next.pending,1140);assert.equal(next.calendarRecovered,2400);assert.equal(next.scheduled,0)
+ assert.equal(next.recovered,2880);assert.equal(next.pending,1140);assert.equal(next.calendarRecovered,2400);assert.equal(next.scheduled,0);assert.equal(next.pendingPrevious,150);assert.equal(next.pendingCurrent,990)
 })
 test('actual payments, deductions and future credits are not double counted',()=>{
  const additional=[{id:'p',operator_id:op,entry_type:'PAID',entry_date:'2026-12-01',minutes:60,compensates_entry_id:'e7'},{id:'a',operator_id:op,entry_type:'ADJUSTMENT_MINUS',entry_date:'2026-12-01',minutes:30},{id:'f',operator_id:op,entry_type:'EARNED',entry_date:'2026-12-31',minutes:120},{id:'next-year',operator_id:op,entry_type:'EARNED',entry_date:'2027-01-01',minutes:600}]
  const actual=overtimeReportTotals([...overtime,...additional],days,op,2026,'2026-12-07')
- assert.equal(actual.generated,4140);assert.equal(actual.assigned,2940);assert.equal(actual.pending,1530);assert.equal(actual.available,1170)
+ assert.equal(actual.generated,4140);assert.equal(actual.assigned,2940);assert.equal(actual.pending,1530);assert.equal(actual.available,1170);assert.equal(actual.pendingPrevious,150);assert.equal(actual.pendingCurrent,1410);assert.equal(actual.pendingUnknownOrigin,-30)
 })
 test('PDF has distinctly labeled totals under each table',async()=>{
  const doc=await buildStaffSectionPdf(opts);const txt=content(doc)
- for(const label of ['Generadas en 2025','Generadas en 2026','Total horas generadas','Total horas asignadas','Horas pendientes de','asignar','Total horas recuperadas','Horas programadas','Horas pendientes de disfrutar','Recuperadas de 2025','Recuperadas de 2026','Total horas recuperadas','2026','acumuladas','Horas programadas 2026','Horas pendientes '])assert.ok(txt.includes(label),label)
+ for(const label of ['Generadas en 2025','Generadas en 2026','Total horas generadas','Total horas asignadas','Horas pendientes de','asignar','Total horas recuperadas','Horas programadas','Horas pendientes de disfrutar','Recuperadas de 2025','Recuperadas de 2026','Total horas recuperadas','2026','acumuladas','Horas programadas 2026','Horas pendientes ','Saldo al iniciar 2026','Pendientes de 2025','Pendientes de 2026'])assert.ok(txt.includes(label),label)
  assert.equal(doc.getNumberOfPages(),1)
 })
 
@@ -56,7 +56,7 @@ test('historical and current totals use dates, not the year that the recovered h
  assert.equal(totals.generatedCurrent,600)
  assert.equal(totals.recoveredPrevious,0)
  assert.equal(totals.recoveredCurrent,240)
- assert.equal(totals.calendarRecovered,240);assert.equal(totals.calendarFromPrevious,240);assert.equal(totals.calendarFromCurrent,0)
+ assert.equal(totals.calendarRecovered,240);assert.equal(totals.calendarFromPrevious,240);assert.equal(totals.calendarFromCurrent,0);assert.equal(totals.openingBalance,600);assert.equal(totals.pendingPrevious,360);assert.equal(totals.pendingCurrent,600)
 })
 test('unlinked current recovery remains in ledger totals and difference is disclosed',async()=>{
  const rows=[...overtime,rest('unlinked','2026-10-01',60,'e7',null)]
@@ -71,5 +71,5 @@ test('actual 2026 recoveries distinguish prior credits, current credits, unknown
  const allDays=[...days,...[['carry-day','2026-12-01'],['unknown-day','2026-12-02'],['future-day','2026-12-20']].map(([id,work_date])=>({id,work_date,operator_id:op,state:'COMP_REST'}))]
  const t=overtimeReportTotals(rows,allDays,op,2026,'2026-12-07')
  assert.equal(t.calendarFromPrevious,90);assert.equal(t.calendarFromCurrent,1920);assert.equal(t.calendarUnknownOrigin,30)
- assert.equal(t.calendarRecovered,2040);assert.equal(t.calendarScheduled,540)
+ assert.equal(t.calendarRecovered,2040);assert.equal(t.calendarScheduled,540);assert.equal(t.pendingPrevious,60);assert.equal(t.pendingCurrent,1470);assert.equal(t.pendingUnknownOrigin,-30);assert.equal(t.pending,t.pendingPrevious+t.pendingCurrent+t.pendingUnknownOrigin)
 })

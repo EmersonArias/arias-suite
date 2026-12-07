@@ -41,6 +41,18 @@ export function overtimeReportTotals(entries:StaffOvertime[],days:StaffDay[],ope
   const calendarScheduled=calendarMinutes(true)
   // Classify actual recoveries by the date of the linked credit, not by the recovery year.
   const creditById=new Map(credit.map(e=>[e.id,e]))
+  // An actual debit belongs to the year of its linked credit, not its own date.
+  let pendingPrevious=sum(credit.filter(e=>e.entry_date<yearStart&&e.entry_date<=today))
+  let pendingCurrent=sum(credit.filter(e=>e.entry_date>=yearStart&&e.entry_date<=today))
+  let pendingUnknownOrigin=0
+  for(const debit of [...rest,...settled].filter(e=>e.entry_date<=today)){
+    const source=creditById.get(debit.compensates_entry_id??'')
+    if(!source||source.entry_date>debit.entry_date)pendingUnknownOrigin-=debit.minutes
+    else if(source.entry_date<yearStart)pendingPrevious-=debit.minutes
+    else pendingCurrent-=debit.minutes
+  }
+  const openingBalance=sum(credit.filter(e=>e.entry_date<yearStart))-
+    sum([...rest,...settled].filter(e=>e.entry_date<yearStart))
   const actualCalendar=audit.restDays.filter(d=>d.work_date<=today)
     .flatMap(d=>(audit.movementsByDay.get(d.id)??[]).map(e=>({e,day:d.work_date})))
   let calendarFromPrevious=0,calendarFromCurrent=0,calendarUnknownOrigin=0
@@ -50,7 +62,7 @@ export function overtimeReportTotals(entries:StaffOvertime[],days:StaffDay[],ope
     else if(origin.entry_date<yearStart)calendarFromPrevious+=e.minutes
     else calendarFromCurrent+=e.minutes
   }
-  return {generated,generatedPrevious,generatedCurrent,assigned,unassigned:generated-assigned,recovered,recoveredPrevious,recoveredCurrent,scheduled,pending,available,calendarRecovered,calendarScheduled,calendarFromPrevious,calendarFromCurrent,calendarUnknownOrigin}
+  return {generated,generatedPrevious,generatedCurrent,assigned,unassigned:generated-assigned,recovered,recoveredPrevious,recoveredCurrent,scheduled,pending,available,calendarRecovered,calendarScheduled,calendarFromPrevious,calendarFromCurrent,calendarUnknownOrigin,openingBalance,pendingPrevious,pendingCurrent,pendingUnknownOrigin}
 }
 export async function buildStaffSectionPdf(options:{
   section:'EXTRAS'|'VACACIONES'|'BAJAS',
@@ -162,8 +174,19 @@ export async function buildStaffSectionPdf(options:{
           ['Recuperadas de '+generatedPriorLabel+' en '+options.year,totals.calendarFromPrevious],['Recuperadas de '+options.year+' en '+options.year,totals.calendarFromCurrent],['Total horas recuperadas '+options.year,totals.calendarRecovered],['Horas programadas '+options.year,totals.calendarScheduled],['Horas pendientes de disfrutar',totals.pending],
         ])
       if(y>274){doc.addPage();printHeader(person.display_name);y=39}
-      doc.setFontSize(7.5);doc.setTextColor(75,85,99)
+      doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(28,64,87)
+      doc.text('Saldo al iniciar '+options.year+': '+time(totals.openingBalance)+
+        '  |  Pendientes de '+generatedPriorLabel+': '+time(totals.pendingPrevious)+
+        '  |  Pendientes de '+options.year+': '+time(totals.pendingCurrent),14,y-2)
+      y+=4
+      doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(75,85,99)
       doc.text('El saldo pendiente es acumulado e incluye las horas programadas que aún no se han disfrutado.',14,y-2)
+      if(totals.pendingUnknownOrigin){
+        y+=4
+        if(y>274){doc.addPage();printHeader(person.display_name);y=39}
+        doc.setFontSize(7.5);doc.setTextColor(140,55,30)
+        doc.text('Ajuste del saldo sin origen vinculado: '+time(totals.pendingUnknownOrigin)+'.',14,y-2)
+      }
       if(totals.calendarUnknownOrigin){
         y+=4
         if(y>274){doc.addPage();printHeader(person.display_name);y=39}
