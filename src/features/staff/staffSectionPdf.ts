@@ -4,6 +4,7 @@ import { loadPdfLibraries } from '../../shared/components/reports/loadPdfLibrari
 import { previewPdf } from '../../shared/components/reports/pdfPreview'
 import type { StaffDay, StaffOperator, StaffOvertime } from './staffModel'
 import { vacationStage } from './staffModel'
+import { hotelDay } from '../../shared/maintenance/preventiveSchedule'
 
 function display(iso: string) {
   const parts = iso.split('-')
@@ -11,10 +12,30 @@ function display(iso: string) {
 }
 function time(minutes:number) {return (minutes/60).toLocaleString('es-ES',{maximumFractionDigits:2})+' h'}
 function consumption(entry:StaffOvertime,ledger:StaffOvertime[]){
-  const used=ledger.filter(e=>e.entry_type==='REST_TAKEN'&&e.compensates_entry_id===entry.id)
+  const used=ledger.filter(e=>['REST_TAKEN','PAID','ADJUSTMENT_MINUS'].includes(e.entry_type)&&e.compensates_entry_id===entry.id)
   return {minutes:used.reduce((n,e)=>n+e.minutes,0),dates:[...new Set(used.map(e=>e.entry_date))].sort()}
 }
 
+export function overtimeReportTotals(entries:StaffOvertime[],days:StaffDay[],operatorId:string,year:number,today=hotelDay()){
+  const own=entries.filter(e=>e.operator_id===operatorId&&e.entry_date<=year+'-12-31')
+  const credit=own.filter(e=>e.entry_type==='EARNED'||e.entry_type==='ADJUSTMENT_PLUS')
+  const rest=own.filter(e=>e.entry_type==='REST_TAKEN')
+  const sum=(rows:StaffOvertime[])=>rows.reduce((n,e)=>n+e.minutes,0)
+  const generated=sum(credit)
+  const assigned=credit.reduce((n,e)=>n+Math.min(e.minutes,Math.max(0,consumption(e,own).minutes)),0)
+  const recovered=sum(rest.filter(e=>e.entry_date<=today))
+  const scheduled=sum(rest.filter(e=>e.entry_date>today))
+  const settled=own.filter(e=>e.entry_type==='PAID'||e.entry_type==='ADJUSTMENT_MINUS')
+  const pending=sum(credit.filter(e=>e.entry_date<=today))-recovered-sum(settled.filter(e=>e.entry_date<=today))
+  const available=generated-recovered-scheduled-sum(settled)
+  const audit=auditCompensatoryRest(days,own,operatorId,year)
+  const calendarMinutes=(scheduled:boolean)=>audit.restDays
+    .filter(d=>(d.work_date>today)===scheduled)
+    .reduce((n,d)=>n+sum(audit.movementsByDay.get(d.id)??[]),0)
+  const calendarRecovered=calendarMinutes(false)
+  const calendarScheduled=calendarMinutes(true)
+  return {generated,assigned,unassigned:generated-assigned,recovered,scheduled,pending,available,calendarRecovered,calendarScheduled}
+}
 export async function buildStaffSectionPdf(options:{
   section:'EXTRAS'|'VACACIONES'|'BAJAS',
   hotelName:string,year:number,operators:StaffOperator[],days:StaffDay[],
@@ -43,15 +64,36 @@ export async function buildStaffSectionPdf(options:{
       if(index>0)doc.addPage()
       printHeader(person.display_name)
       let y=39
-      const entries=options.overtime.filter(e=>e.operator_id===person.id)
+      const entries=options.overtime.filter(e=>e.operator_id===person.id&&e.entry_date<=options.year+'-12-31')
         .sort((a,b)=>a.entry_date.localeCompare(b.entry_date))
-      const addTable=(label:string,columns:string[],rows:string[][],widths:number[])=>{
+      const totals=overtimeReportTotals(entries,options.days,person.id,options.year)
+      const addSummary=(items:[string,number][],label:string)=>{
+        const h=10
+        if(y+2+h>279){doc.addPage();printHeader(person.display_name);y=39
+          doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(28,64,87)
+          doc.text(label+' - Totales',14,y);y+=3
+        }
+        const top=y+2, w=182/items.length
+        doc.setFillColor(232,240,245);doc.setDrawColor(169,190,204)
+        doc.setLineWidth(0.25);doc.rect(14,top,182,h,'FD')
+        items.forEach(([caption,minutes],i)=>{
+          const x=14+i*w
+          if(i>0)doc.line(x,top,x,top+h)
+          doc.setTextColor(28,64,87);doc.setFont('helvetica','normal');doc.setFontSize(7.5)
+          doc.text(caption,x+2,top+3.4)
+          doc.setFont('helvetica','bold');doc.setFontSize(10)
+          doc.text(time(minutes),x+2,top+8)
+        })
+        doc.setFont('helvetica','normal');doc.setTextColor(0,0,0)
+        y=top+h+7
+      }
+      const addTable=(label:string,columns:string[],rows:string[][],widths:number[],summary?:[string,number][])=>{
         if(y>248){doc.addPage();printHeader(person.display_name);y=39}
         doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(28,64,87)
         doc.text(label,14,y);doc.setFont('helvetica','normal');doc.setTextColor(0,0,0)
         const firstPage=doc.getCurrentPageInfo().pageNumber
         autoTable(doc,{head:[columns],body:rows.length?rows:[['Sin registros',...columns.slice(1).map(()=>'')]],
-          startY:y+3,theme:'grid',styles:{fontSize:8.5,cellPadding:1.6,overflow:'linebreak',valign:'middle'},
+          startY:y+3,theme:'grid',styles:{fontSize:8.5,cellPadding:1.15,overflow:'linebreak',valign:'middle'},
           headStyles:{fillColor:[28,64,87]},margin:{top:43,left:14,right:14,bottom:16},
           willDrawPage:()=>{if(doc.getCurrentPageInfo().pageNumber!==firstPage){
             printHeader(person.display_name);doc.setFont('helvetica','bold');doc.setFontSize(11)
@@ -60,18 +102,24 @@ export async function buildStaffSectionPdf(options:{
           rowPageBreak:'avoid',showHead:'everyPage',
           columnStyles:Object.fromEntries(widths.map((w,i)=>[i,{cellWidth:w}])),
         })
-        y=lastY()+9
+        y=lastY()
+        if(summary)addSummary(summary,label)
+        else y+=9
       }
       const generated=entries.filter(e=>e.entry_type==='EARNED'||e.entry_type==='ADJUSTMENT_PLUS')
       addTable('Horas generadas',['Fecha','Horas','Motivo','Estado'],generated.map(e=>{
         const used=consumption(e,entries).minutes
         const state=used===0?'Pendiente':used>=e.minutes?'Asignado':'Parcial · '+time(used)
         return [display(e.entry_date),time(e.minutes),(e.entry_type==='ADJUSTMENT_PLUS'?'Ajuste positivo: ':'')+e.reason,state]
-      }),[27,19,104,32])
+      }),[27,19,104,32],[
+        ['Total horas generadas',totals.generated],['Total horas asignadas',totals.assigned],['Horas pendientes de asignar',totals.unassigned],
+      ])
       const recovered=entries.filter(e=>e.entry_type==='REST_TAKEN')
       addTable('Horas recuperadas',['Fecha','Horas','Motivo','Estado'],recovered.map(e=>
         [display(e.entry_date),time(e.minutes),e.reason,recoveryStatus(e.entry_date)]
-      ),[27,19,104,32])
+      ),[27,19,104,32],[
+        ['Total horas recuperadas',totals.recovered],['Horas programadas',totals.scheduled],['Horas pendientes de disfrutar',totals.pending],
+      ])
       const audit=auditCompensatoryRest(options.days,entries,person.id,options.year)
       addTable('Recuperaciones registradas en el cuadrante · '+options.year,
         ['Día disfrutado','Horas recuperadas','Horas generadas el'],
@@ -85,7 +133,13 @@ export async function buildStaffSectionPdf(options:{
               return origin?display(origin.entry_date)+' ('+time(e.minutes)+')':'Origen sin localizar'
             }).join(' + '):'Sin origen identificado',
           ]
-        }),[42,38,102])
+        }),[42,38,102],[
+          ['Total horas recuperadas '+options.year,totals.calendarRecovered],['Horas programadas '+options.year,totals.calendarScheduled],['Horas pendientes (acumuladas)',totals.pending],
+        ])
+      if(y>274){doc.addPage();printHeader(person.display_name);y=39}
+      doc.setFontSize(7.5);doc.setTextColor(75,85,99)
+      doc.text('El saldo pendiente es acumulado e incluye las horas programadas que aún no se han disfrutado.',14,y-2)
+      doc.setTextColor(0,0,0);y+=5
       const other=entries.filter(e=>!['EARNED','ADJUSTMENT_PLUS','REST_TAKEN'].includes(e.entry_type))
       if(other.length)addTable('Abonos y otros ajustes',['Fecha','Horas','Motivo','Estado'],other.map(e=>[
         display(e.entry_date),time(e.minutes),e.reason,e.entry_type==='PAID'?'Abonado':e.entry_type==='ADJUSTMENT_MINUS'?'Ajuste negativo':e.entry_type

@@ -10,7 +10,7 @@ registerHooks({resolve(specifier,context,nextResolve){
  }
  return nextResolve(specifier,context)
 }})
-const {buildStaffSectionPdf}=await import('../src/features/staff/staffSectionPdf.ts')
+const {buildStaffSectionPdf,overtimeReportTotals}=await import('../src/features/staff/staffSectionPdf.ts')
 const op='emerson'
 const credit=(id,entry_date,minutes,reason)=>({id,entry_date,minutes,reason,operator_id:op,entry_type:'EARNED'})
 const rest=(id,entry_date,minutes,source,schedule)=>({id,entry_date,minutes,reason:'Recuperación vinculada al cuadrante',operator_id:op,entry_type:'REST_TAKEN',compensates_entry_id:source,linked_schedule_entry_id:schedule})
@@ -30,4 +30,21 @@ test('all operators get separate headers and no omitted paid or adjustment rows'
 })
 test('other section keeps original table and title',async()=>{
  const doc=await buildStaffSectionPdf({...opts,section:'VACACIONES',days:[]});const txt=content(doc);assert.ok(txt.includes('Vacaciones'));assert.ok(txt.includes('Trabajador'));assert.ok(!txt.includes('Horas generadas'))
+})
+
+test('Emerson totals include historical hours and distinguish planned recovery from actual',()=>{
+ const actual=overtimeReportTotals(overtime,days,op,2026,'2026-12-07')
+ assert.deepEqual(actual,{generated:4020,assigned:2880,unassigned:1140,recovered:2400,scheduled:480,pending:1620,available:1140,calendarRecovered:1920,calendarScheduled:480})
+ const next=overtimeReportTotals(overtime,days,op,2026,'2026-12-09')
+ assert.equal(next.recovered,2880);assert.equal(next.pending,1140);assert.equal(next.calendarRecovered,2400);assert.equal(next.scheduled,0)
+})
+test('actual payments, deductions and future credits are not double counted',()=>{
+ const additional=[{id:'p',operator_id:op,entry_type:'PAID',entry_date:'2026-12-01',minutes:60,compensates_entry_id:'e7'},{id:'a',operator_id:op,entry_type:'ADJUSTMENT_MINUS',entry_date:'2026-12-01',minutes:30},{id:'f',operator_id:op,entry_type:'EARNED',entry_date:'2026-12-31',minutes:120},{id:'next-year',operator_id:op,entry_type:'EARNED',entry_date:'2027-01-01',minutes:600}]
+ const actual=overtimeReportTotals([...overtime,...additional],days,op,2026,'2026-12-07')
+ assert.equal(actual.generated,4140);assert.equal(actual.assigned,2940);assert.equal(actual.pending,1530);assert.equal(actual.available,1170)
+})
+test('PDF has distinctly labeled totals under each table',async()=>{
+ const doc=await buildStaffSectionPdf(opts);const txt=content(doc)
+ for(const label of ['Total horas generadas','Total horas asignadas','Horas pendientes de asignar','Total horas recuperadas','Horas programadas','Horas pendientes de disfrutar','Total horas recuperadas 2026','Horas programadas 2026','Horas pendientes '])assert.ok(txt.includes(label),label)
+ assert.equal(doc.getNumberOfPages(),1)
 })
