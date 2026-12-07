@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
+import { partialRecoveryByDay } from './staffOvertimeAudit'
 import { useHotelDay } from '../../shared/maintenance/useHotelDay'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   dateISO, fromISO, isoWeek, stateView,
   isVacationState, vacationCode, vacationStageLabel, vacationStage,
   vacationOriginLabel, isSplitShift, splitShiftLabel,
-  type StaffDay, type StaffOperator,
+  plannedMinutes, hours, type StaffOvertime, type StaffDay, type StaffOperator,
 } from './staffModel'
 
 import { weekdays, monthNames, pad, calendarMonth, entryTone, dayCode, holidayRef, legend, calendarPeople, calendarWeek, type CalendarMode } from './staffCalendarLayout'
@@ -18,6 +19,7 @@ type Props = {
   setFocusDate: (date: string) => void
   operators: StaffOperator[]
   days: StaffDay[]
+  overtime?: StaffOvertime[]
   holidays: string[]
   operatorId: string
   onYearChange: (value: number) => void
@@ -55,7 +57,7 @@ function dayShort(entry?: StaffDay, compact = false) {
   return compact ? '?' : stateView(entry.state).label
 }
 
-export default function StaffCalendar({ year, operators, days, holidays, operatorId, onYearChange, onEditDay, mode, focusDate, setMode, setFocusDate }: Props) {
+export default function StaffCalendar({ year, operators, days, overtime, holidays, operatorId, onYearChange, onEditDay, mode, focusDate, setMode, setFocusDate }: Props) {
   const today = useHotelDay()
   const month = Number(focusDate.slice(5, 7)) - 1
   const visiblePeople = useMemo(
@@ -64,6 +66,9 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
   )
   const officialHolidaySet = useMemo(() => new Set(holidays), [holidays])
   const entries = useMemo(() => new Map(days.map(d => [d.operator_id + '|' + d.work_date, d])), [days])
+  const partial=useMemo(()=>partialRecoveryByDay(days,overtime??[]),[days,overtime])
+  const recoveryMinutes=(entry?:StaffDay)=>entry?(partial.get(entry.id)??[]).reduce((n,e)=>n+e.minutes,0):0
+  const partialLabel=(entry?:StaffDay)=>{const minutes=recoveryMinutes(entry);return entry&&minutes?hours(plannedMinutes(entry)-minutes)+' de turno + R '+hours(minutes):''}
   const entryFor = (person: StaffOperator, day: string) => entries.get(person.id + '|' + day)
 
   function navigateBy(amount: number) {
@@ -126,16 +131,17 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
           {week.map(day=>{
             const outside = inMonth !== undefined && Number(day.slice(5,7)) !== inMonth+1
             const entry=entryFor(person,day)
+            const recovery=recoveryMinutes(entry)
             return outside ? <span key={day} className="bg-slate-50" /> :
               <button type="button" key={day} onClick={()=>onEditDay(person.id,day)}
-                title={person.display_name+' · '+day+' · '+dayShort(entry)}
-                aria-label={person.display_name+', '+day+': '+dayShort(entry)}
+                title={person.display_name+' · '+day+' · '+dayShort(entry)+(recovery?' · '+partialLabel(entry):'')}
+                aria-label={person.display_name+', '+day+': '+dayShort(entry)+(recovery?' · '+partialLabel(entry):'')}
                 className={'flex min-h-6 min-w-0 items-center justify-center overflow-hidden rounded-sm px-px text-center font-bold tracking-tighter hover:ring-1 hover:ring-sky-500 '+
                   (mini?'text-[8px] leading-[10px]':'text-[9px] leading-[10px] sm:min-h-8 sm:text-[11px]')+
-                  (entry?.state==='SHIFT' && isSplitShift(entry.start_time,entry.end_time) ? ' min-h-8 ' : ' ')+entryTone(entry)+(day===today?' ring-2 ring-inset ring-amber-500':'')}>
+                  (entry?.state==='SHIFT' && isSplitShift(entry.start_time,entry.end_time) ? ' min-h-8 ' : ' ')+(recovery?'bg-sky-50 text-slate-800':entryTone(entry))+(day===today?' ring-2 ring-inset ring-amber-500':recovery?' ring-1 ring-inset ring-sky-400':'')}>
                 <span className={'block max-w-full '+(entry?.state==='SHIFT' && isSplitShift(entry.start_time,entry.end_time)
-                  || entry?.state==='PUBLIC_HOLIDAY' || entry?.state==='COMP_REST'
-                  ? 'whitespace-pre-line leading-[10px]' : 'truncate')}>{dayCode(entry)}</span>
+                  || entry?.state==='PUBLIC_HOLIDAY' || entry?.state==='COMP_REST' || recovery>0
+                  ? 'whitespace-pre-line leading-[10px]' : 'truncate')}>{recovery&&entry?<span className="block whitespace-normal leading-tight">{hours(plannedMinutes(entry)-recovery)}<span className="block text-sky-800">R {hours(recovery)}</span></span>:dayCode(entry)}</span>
               </button>
           })}
         </div>)}
@@ -199,11 +205,12 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
     {!noPeople && mode === 'DIA' && <div className="mt-2 space-y-1">
       {visiblePeople.map(person => {
         const entry = entryFor(person, focusDate)
+        const recovery=recoveryMinutes(entry)
         return <button key={person.id} type="button" onClick={() => onEditDay(person.id, focusDate)}
           className="flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-slate-100 px-2 py-1.5 text-left hover:bg-slate-50">
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{person.display_name}</span>
-          <span className={'min-w-[112px] max-w-[60%] rounded-md px-2 py-2 text-center text-xs font-semibold ' + entryTone(entry)}>
-            {dayShort(entry)}
+          <span className={'min-w-[112px] max-w-[60%] rounded-md px-2 py-2 text-center text-xs font-semibold ' + (recovery?'bg-sky-100 text-sky-950':entryTone(entry))}>
+            {dayShort(entry)+(recovery?' · '+partialLabel(entry):'')}
           </span>
         </button>
       })}
@@ -230,6 +237,7 @@ export default function StaffCalendar({ year, operators, days, holidays, operato
         <span className="inline-flex items-center gap-1 text-[9px] text-slate-600">
           <span className="h-3 w-3 rounded-sm bg-blue-700" aria-hidden="true"/>Cabecera azul: festivo del calendario
         </span>
+        <span className="inline-flex items-center gap-1 text-[9px] text-slate-600"><span className="rounded-sm bg-sky-100 px-0.5 font-bold text-sky-900">R 2 h</span> Recuperación parcial dentro del turno</span>
         {legend.map(item => <span key={item.state} className="inline-flex items-center gap-0.5 whitespace-nowrap text-[9px] leading-3 text-slate-600">
           <span className={'inline-flex h-3 min-w-3 items-center justify-center rounded-[2px] px-0.5 text-[8px] font-bold ' + stateView(item.state).tone}>{item.code}</span>{item.text}
         </span>)}

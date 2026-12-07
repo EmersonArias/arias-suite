@@ -97,3 +97,17 @@ test('unlinked historical debit is disclosed, never silently allocated to a year
  assert.equal(a.openingBalance,360);assert.equal(a.openingUnattributed,-120);assert.equal(a.total,360);assert.equal(a.pending,360)
  assert.equal(a.carryRows[0].minutes,480)
 })
+
+test('Antonio partial recovery appears in calendar PDF totals without double debit',async()=>{
+ const source={...credit('a-credit','2026-04-02',120,'23:30-01:30'),hotel_id:'h'}
+ const movement={...rest('a-rest','2026-05-26',120,'a-credit',null),hotel_id:'h'}
+ const shift={id:'a-day',hotel_id:'h',operator_id:op,work_date:'2026-05-26',state:'SHIFT',start_time:'10:00',end_time:'18:00',planned_minutes:480}
+ const rows=[source,movement]
+ const a=annualOvertimeStatement(rows,[shift],op,2026,'2026-12-07')
+ assert.equal(a.generated,120);assert.equal(a.recovered,120);assert.equal(a.pending,0);assert.equal(a.unassigned,0)
+ assert.equal(a.totals.calendarRecovered,120);assert.equal(a.totals.calendarFromCurrent,120)
+ const doc=await buildStaffSectionPdf({...opts,operators:[{id:op,display_name:'Antonio'}],days:[shift],overtime:rows})
+ const txt=content(doc)
+ assert.ok(txt.includes('26/05/2026'));assert.ok(txt.includes('Parcial'));assert.ok(!txt.includes('Diferencia con el cuadrante'))
+ if(process.env.ARIAS_ANTONIO_TEST_PDF)writeFileSync(process.env.ARIAS_ANTONIO_TEST_PDF,Buffer.from(doc.output('arraybuffer')))
+})

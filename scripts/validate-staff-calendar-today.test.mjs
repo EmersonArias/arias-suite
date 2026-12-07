@@ -52,3 +52,15 @@ test('hotel day respects Madrid midnight in summer and winter',()=>{
  assert.equal(hotelDay(new Date('2026-12-07T23:30:00Z')),'2026-12-08')
  assert.equal(hotelDay(new Date('2026-06-07T22:30:00Z')),'2026-06-08')
 })
+
+test('partial recovery displays work and recovery durations without changing the shift',()=>{
+ const date='2026-05-26'
+ const shift={id:'s',hotel_id:'h',operator_id:'one',work_date:date,state:'SHIFT',start_time:'10:00',end_time:'18:00',planned_minutes:480}
+ const overtime=[{id:'e',hotel_id:'h',operator_id:'one',entry_date:'2026-04-02',entry_type:'EARNED',minutes:120},{id:'r',hotel_id:'h',operator_id:'one',entry_date:date,entry_type:'REST_TAKEN',minutes:120,compensates_entry_id:'e',linked_schedule_entry_id:null}]
+ const html=render('MES',{year:2026,focusDate:date,days:[shift],overtime})
+ const cell=html.match(/aria-label="Uno, 2026-05-26:[^"]*"[^>]*>[^]*?<\/button>/)?.[0]
+ assert.ok(cell,"Antonio fixture date cell missing"); assert.match(cell,/10:00[-–]18:00/); assert.match(cell,/6 h de turno \+ R 2 h/)
+ assert.match(html,/R 2 h/)
+ const daily=render('DIA',{year:2026,focusDate:date,days:[shift],overtime})
+ assert.match(daily,/6 h de turno \+ R 2 h/)
+})

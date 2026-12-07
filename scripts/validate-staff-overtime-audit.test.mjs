@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { auditCompensatoryRest } from '../src/features/staff/staffOvertimeAudit.ts'
+import { registerHooks } from 'node:module'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+registerHooks({resolve(specifier,context,nextResolve){
+ if(specifier.startsWith('.')&&context.parentURL?.startsWith('file:')&&!/\.[a-z]+$/i.test(specifier)){
+   const candidate=new URL(specifier+'.ts',context.parentURL)
+   if(existsSync(fileURLToPath(candidate)))return nextResolve(candidate.href,context)
+ }
+ return nextResolve(specifier,context)
+}})
+const {auditCompensatoryRest,partialRecoveryByDay}=await import('../src/features/staff/staffOvertimeAudit.ts')
 const op='emerson'
 const day=(id,work_date)=>({id,work_date,operator_id:op,state:'COMP_REST'})
 const earned=(id,entry_date,minutes=480)=>({id,entry_date,minutes,operator_id:op,entry_type:'EARNED'})
@@ -18,3 +28,18 @@ test('current-year missing origin, missing day and date mismatch remain detectab
  assert.deepEqual(auditCompensatoryRest(days,[...ledger,...bad],op,2026).issues.map(e=>e.id),bad.map(e=>e.id))
 })
 test('same historical discrepancy is visible when auditing its own year',()=>assert.equal(auditCompensatoryRest([],ledger.slice(0,2),op,2025).issues.length,1))
+
+test('Antonio partial recovery preserves eight-hour shift and does not create another debit',()=>{
+ const shift={id:'a-day',hotel_id:'hotel',operator_id:op,work_date:'2026-05-26',state:'SHIFT',start_time:'10:00',end_time:'18:00',planned_minutes:480}
+ const source={...earned('a-credit','2026-04-02',120),hotel_id:'hotel'}
+ const movement={...rest('a-rest','2026-05-26','a-credit',null,120),hotel_id:'hotel'}
+ const movements=[source,movement]
+ const a=auditCompensatoryRest([shift],movements,op,2026)
+ assert.equal(a.restDays.length,1);assert.equal(a.restDays[0].state,'SHIFT');assert.equal(a.partialByDay.get(shift.id)[0].minutes,120)
+ assert.equal(a.movementsByDay.get(shift.id)[0].id,'a-rest');assert.equal(a.compensated,120);assert.equal(a.generated,120);assert.equal(a.issues.length,0);assert.equal(a.unlinked.length,0)
+ assert.equal(partialRecoveryByDay([shift],movements).size,1)
+ for(const invalid of [{...movement,minutes:480},{...movement,compensates_entry_id:'missing'},{...movement,hotel_id:'another'},{...movement,linked_schedule_entry_id:'elsewhere'}]){
+   assert.equal(partialRecoveryByDay([shift],[source,invalid]).size,0)
+ }
+ assert.equal(partialRecoveryByDay([shift,{...shift,id:'duplicate'}],movements).size,0)
+})

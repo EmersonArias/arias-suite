@@ -210,7 +210,7 @@ export async function buildStaffSectionPdf(options:{
         [...audit.restDays].sort((a,b)=>a.work_date.localeCompare(b.work_date)).map(day=>{
           const applied=audit.movementsByDay.get(day.id)??[]
           return [
-            display(day.work_date)+(recoveryStatus(day.work_date)==='Programada'?' (Programado)':''),
+            display(day.work_date)+(audit.partialByDay.has(day.id)?' (Parcial)':'')+(recoveryStatus(day.work_date)==='Programada'?' (Programado)':''),
             applied.length?time(applied.reduce((sum,e)=>sum+e.minutes,0)):'Por comprobar',
             applied.length?applied.map(e=>{
               const origin=audit.earnedById.get(e.compensates_entry_id??'')

@@ -802,6 +802,7 @@ export default function StaffSchedulePage() {
         setFocusDate={setCalendarDate}
         operators={operators}
         days={days}
+        overtime={overtime}
         holidays={holidays}
         operatorId={operatorFilter}
         onYearChange={setYear}
@@ -971,8 +972,7 @@ export default function StaffSchedulePage() {
             <h3 className="text-sm font-bold text-sky-950">Recuperaciones registradas en el cuadrante · {year}</h3>
             <p className="mt-1 text-xs text-sky-900">
               La fecha del descanso y las horas de origen se obtienen del mismo movimiento
-              que descuentan Horas extras, Resumen anual y PDF. Los registros históricos
-              no vinculados no se descuentan otra vez.
+              que descuentan Horas extras, Resumen anual y PDF. Las recuperaciones parciales históricas se muestran por fecha sin modificar el turno ni volver a descontar horas.
             </p>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[440px] text-left text-xs">
@@ -983,6 +983,7 @@ export default function StaffSchedulePage() {
                 <tbody>{restAudit.restDays.map(day=>{
                   const applied=restAudit.movementsByDay.get(day.id)??[]
                   const past=restAudit.unlinked.find(item=>item.day.id===day.id)
+                  const partial=restAudit.partialByDay.has(day.id)
                   return <tr key={day.id} className="border-b border-sky-100">
                     <td className="p-2">{asDisplayDate(day.work_date)}</td>
                     <td className="p-2">{applied.length?hours(applied.reduce((n,e)=>n+e.minutes,0)):'Por comprobar'}</td>
@@ -991,7 +992,7 @@ export default function StaffSchedulePage() {
                       return origin?asDisplayDate(origin.entry_date)+' ('+hours(e.minutes)+')':'Origen sin localizar'
                     }).join(' + '):'Sin origen identificado'}</td>
                     <td className={'p-2 '+(past?'font-semibold text-amber-900':'text-emerald-800')}>
-                      {past?past.historicalMovements.length?'Movimiento antiguo sin enlace':'Pendiente de vincular':'Vinculado'}
+                      {partial?'Parcial · histórico por fecha':past?past.historicalMovements.length?'Movimiento antiguo sin enlace':'Pendiente de vincular':'Vinculado'}
                     </td>
                   </tr>
                 })}
