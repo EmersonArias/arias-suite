@@ -29,7 +29,7 @@ test('all operators get separate headers and no omitted paid or adjustment rows'
  const txt=content(doc);assert.ok(txt.includes('Operario: Otro'));assert.ok(txt.includes('Abonos y otros ajustes'));assert.ok(txt.includes('Abono de prueba'))
 })
 test('other section keeps original table and title',async()=>{
- const doc=await buildStaffSectionPdf({...opts,section:'VACACIONES',days:[]});const txt=content(doc);assert.ok(txt.includes('Vacaciones'));assert.ok(txt.includes('Trabajador'));assert.ok(!txt.includes('Horas generadas'))
+ const doc=await buildStaffSectionPdf({...opts,section:'BAJAS',days:[]});const txt=content(doc);assert.ok(txt.includes('Bajas'));assert.ok(txt.includes('Trabajador'));assert.ok(!txt.includes('Horas generadas'))
 })
 
 test('Emerson totals include historical hours and distinguish planned recovery from actual',()=>{
@@ -176,4 +176,19 @@ test('partial recovery is deducted from net planned work only, not from original
  assert.equal(w.planned,480);assert.equal(w.partialMinutes,120);assert.equal(w.net,360);assert.equal(w.difference,null)
  const confirmed=annualWorkingTime(person,[{...shift,actual_confirmed:true,actual_minutes:360}],rows,2026)
  assert.equal(confirmed.confirmedMinutes,360);assert.equal(confirmed.confirmedShifts,1)
+})
+test('vacation statement groups contiguous dates across years, and does not subtract earlier entitlements',async()=>{
+ const {vacationStatement}=await import('../src/features/staff/staffVacationStatement.ts')
+ const make=(work_date,origin,taken)=>({work_date,operator_id:op,state:Number(work_date.slice(0,4))===origin?'VACATION':'VACATION_PREVIOUS',vacation_origin_year:origin,vacation_taken_confirmed:taken})
+ const days=[make('2026-01-01',2025,true),make('2026-05-01',2026,true),make('2026-05-02',2026,true),make('2026-05-03',2026,false),make('2026-12-31',2026,false),make('2027-01-01',2026,false),make('2027-03-01',2026,false)]
+ const balance={operator_id:op,year:2026,entitlement_days:10,adjustment_days:0,carryover_days:1}
+ const s=vacationStatement(days,balance,op,2026,'2026-12-10')
+ assert.deepEqual([s.assigned,s.taken,s.pending,s.scheduled,s.unplanned,s.unverified,s.priorTaken],[10,2,8,3,4,1,1])
+ assert.deepEqual(s.byYear,{'2026':1,'2027':2})
+ assert.ok(s.periods.some(p=>p.start==='2026-12-31'&&p.end==='2027-01-01'&&p.count===2))
+ const doc=await buildStaffSectionPdf({...opts,section:'VACACIONES',days,vacations:[balance],asOf:'2026-12-10'})
+ const txt=content(doc)
+ for(const label of ['Vacaciones 2026','Desde','Hasta','31/12/2026','01/01/2027','01/03/2027','Programadas','Por confirmar','Sin programar'])assert.ok(txt.includes(label),label)
+ assert.ok(!txt.includes('(Trabajador)'))
+ assert.equal(vacationStatement(days,undefined,op,2026,'2026-12-10').pending,null)
 })

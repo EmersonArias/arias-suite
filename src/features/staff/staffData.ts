@@ -96,3 +96,21 @@ function toFollowingDate(value:string) {
   date.setDate(date.getDate()+1)
   return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-')
 }
+
+/** Full report includes every future booking charged to this exercise, not only January. */
+export async function loadVacationReportDays(hotelId:string,year:number){
+  const all:StaffDay[]=[]
+  const pageSize=500
+  for(let offset=0;offset<100000;offset+=pageSize){
+    const result=await supabase.from('staff_schedule_entries').select('*').eq('hotel_id',hotelId)
+      .in('state',['VACATION','VACATION_PREVIOUS'])
+      .or('vacation_origin_year.eq.'+year+',and(work_date.gte.'+year+'-01-01,work_date.lte.'+year+'-12-31)')
+      .order('work_date',{ascending:true}).order('operator_id',{ascending:true})
+      .range(offset,offset+pageSize-1)
+    if(result.error)return {data:[] as StaffDay[],error:result.error}
+    const rows=(result.data??[]) as StaffDay[]
+    all.push(...rows)
+    if(rows.length<pageSize)return {data:all,error:null}
+  }
+  return {data:[] as StaffDay[],error:new Error('Demasiados registros de vacaciones.')}
+}

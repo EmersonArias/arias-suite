@@ -2,8 +2,8 @@ import { recoveryStatus } from './staffOvertimeDetails'
 import { auditCompensatoryRest } from './staffOvertimeAudit'
 import { loadPdfLibraries } from '../../shared/components/reports/loadPdfLibraries'
 import { previewPdf } from '../../shared/components/reports/pdfPreview'
-import type { StaffDay, StaffOperator, StaffOvertime } from './staffModel'
-import { vacationStage } from './staffModel'
+import type { StaffDay, StaffOperator, StaffOvertime, StaffVacation } from './staffModel'
+import { vacationStatement } from './staffVacationStatement'
 import { hotelDay } from '../../shared/maintenance/preventiveSchedule'
 
 function display(iso: string) {
@@ -110,7 +110,7 @@ export function annualOvertimeStatement(entries:StaffOvertime[],days:StaffDay[],
 export async function buildStaffSectionPdf(options:{
   section:'EXTRAS'|'VACACIONES'|'BAJAS',
   hotelName:string,year:number,operators:StaffOperator[],days:StaffDay[],
-  overtime:StaffOvertime[],operatorId:string,operatorIds?:string[],statusFilter?:string
+  overtime:StaffOvertime[],operatorId:string,operatorIds?:string[],statusFilter?:string,vacations?:StaffVacation[],asOf?:string
 }) {
   const { jsPDF, autoTable } = await loadPdfLibraries()
   const doc=new jsPDF({unit:'mm',format:'a4',compress:true})
@@ -269,6 +269,105 @@ export async function buildStaffSectionPdf(options:{
     }
     return doc
   }
+  if(options.section==='VACACIONES'){
+    const today=options.asOf??hotelDay()
+    const navy:[number,number,number]=[23,55,74], gray:[number,number,number]=[82,100,117]
+    const statements=people.map(person=>({person,...vacationStatement(options.days,
+      options.vacations?.find(v=>v.operator_id===person.id&&v.year===options.year),person.id,options.year,today)}))
+    const fmt=(n:number|null)=>n===null?'Sin definir':String(n)
+    const head=()=>{
+      doc.setFillColor(...navy);doc.rect(0,0,210,3,'F')
+      doc.setTextColor(...navy);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('ARIAS SUITE',14,14)
+      doc.setFontSize(8);doc.text('INFORME INTERNO | MANTENIMIENTO',196,14,{align:'right'})
+      doc.setFontSize(23);doc.text('Vacaciones '+options.year,14,24)
+      doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(...gray)
+      doc.text(options.hotelName+' | Datos a '+display(today),14,30)
+      doc.setDrawColor(205,219,228);doc.line(14,34,196,34)
+    }
+    let y=43
+    head()
+    const nextPage=()=>{doc.addPage();head();y=43}
+    const ensure=(h:number)=>{if(y+h>278)nextPage()}
+    const subtitle=(s:string)=>{doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(...navy);doc.text(s,14,y);y+=5}
+    const note=(s:string)=>{
+      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...gray)
+      const lines=doc.splitTextToSize(s,182) as string[]
+      ensure(lines.length*3.5+2)
+      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...gray)
+      doc.text(lines,14,y);y+=lines.length*3.5+2
+    }
+    const table=(headers:string[],rows:string[][],widths:number[],continuation?:string)=>{
+      const first=doc.getCurrentPageInfo().pageNumber
+      autoTable(doc,{head:[headers],body:rows.length?rows:[['Sin registros',...headers.slice(1).map(()=>'')]],
+        startY:y,theme:'striped',styles:{fontSize:8.5,cellPadding:1.55,overflow:'linebreak',textColor:navy},
+        headStyles:{fillColor:navy,fontStyle:'bold'},alternateRowStyles:{fillColor:[237,243,246]},
+        margin:{left:14,right:14,top:46,bottom:18},rowPageBreak:'avoid',showHead:'everyPage',
+        columnStyles:Object.fromEntries(widths.map((w,i)=>[i,{cellWidth:w}])),
+        willDrawPage:()=>{if(doc.getCurrentPageInfo().pageNumber!==first){head();if(continuation){
+          doc.setTextColor(...navy);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(continuation+' (continuación)',14,41)
+        }}},
+        didParseCell:cell=>{if(cell.section==='body'&&headers[cell.column.index]==='Estado'){
+          cell.cell.styles.fontStyle='bold';if(cell.cell.raw==='Disfrutadas')cell.cell.styles.textColor=[0,105,90]
+        }}
+      })
+      y=((doc as typeof doc & {lastAutoTable?:{finalY:number}}).lastAutoTable?.finalY??y)+6
+    }
+    const labels=['Asignadas','Disfrutadas','Pendientes','Programadas','Sin programar']
+    const values=(s:{assigned:number|null;taken:number;pending:number|null;scheduled:number;unplanned:number|null})=>
+      [s.assigned,s.taken,s.pending,s.scheduled,s.unplanned]
+    for(const [index,s] of statements.entries()){
+      // Keep the approved two-person layout whenever the detail fits; longer reports paginate.
+      if(index>0&&index%2===0&&y>95)nextPage()
+      ensure(Math.min(90,31+s.periods.length*6))
+      const name=s.person.display_name+' | Vacaciones '+options.year
+      subtitle(name)
+      table(['Año de origen','Desde','Hasta','Días','Estado'],s.periods.map(p=>[
+        p.origin===null?'Por confirmar':String(p.origin),display(p.start),display(p.end),String(p.count),p.status
+      ]),[27,35,35,18,67],name)
+      ensure(26)
+      doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...navy)
+      doc.text('Resumen del saldo '+options.year,14,y);y+=3
+      const w=182/5
+      doc.setFillColor(237,243,246);doc.rect(14,y,182,12,'F')
+      values(s).forEach((value,i)=>{
+        const x=14+i*w+2
+        doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...gray);doc.text(labels[i],x,y+4)
+        doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...navy)
+        doc.text(value===null?fmt(value):fmt(value)+' días',x,y+9.5)
+      })
+      y+=17
+      if(s.priorTaken)note('Además, '+s.priorTaken+' días de años anteriores disfrutados en '+options.year+' (no descuentan saldo '+options.year+').')
+      if(s.scheduled)note('Pendientes programadas: '+Object.entries(s.byYear).map(([yr,n])=>n+' días en '+yr).join(' y ')+'.')
+      if(s.unverified)note(s.unverified+' días pasados por confirmar, incluidos en pendientes y excluidos de sin programar.')
+      if(s.unknown)note(s.unknown+' días con año de origen por confirmar; no se imputan al saldo anual.')
+      if(s.carry)note('Arrastre registrado: '+s.carry+' días de ejercicios anteriores, separado del saldo '+options.year+'.')
+      if(s.assigned===null)note('Asignación anual sin definir; no se puede calcular el saldo.')
+      if((s.unplanned??0)<0)note('Aviso: hay más días registrados que días asignados. Revisar saldo.')
+      y+=6
+    }
+    if(!statements.length)note('Sin operarios seleccionados.')
+    if(statements.length>1){
+      ensure(36+statements.length*6)
+      subtitle('Resumen general del departamento')
+      const totals=labels.map((_,i)=>statements.some(s=>values(s)[i]===null)?null:
+        statements.reduce((n,s)=>n+(values(s)[i]??0),0))
+      table(['Operario',...labels],[...statements.map(s=>[s.person.display_name,...values(s).map(fmt)]),['TOTAL',...totals.map(fmt)]],[43,27,28,28,28,28],'Resumen general')
+      const yearCounts:Record<string,number>={}
+      for(const s of statements)for(const [yr,n] of Object.entries(s.byYear))yearCounts[yr]=(yearCounts[yr]??0)+n
+      if(Object.keys(yearCounts).length)note('Programadas: '+Object.entries(yearCounts).map(([yr,n])=>n+' días en '+yr).join(' y ')+'.')
+      const prior=statements.reduce((n,s)=>n+s.priorTaken,0)
+      if(prior)note('Además: '+prior+' días de ejercicios anteriores disfrutados en '+options.year+'.')
+    }
+    note('Los días pendientes incluyen los programados. Totales en días naturales. Solo se descuentan días confirmados.')
+    const pages=doc.getNumberOfPages()
+    for(let i=1;i<=pages;i++){
+      doc.setPage(i);doc.setDrawColor(205,219,228);doc.line(14,284,196,284)
+      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...gray)
+      doc.text('Arias Suite | Fuente: registros de vacaciones y cuadrante',14,289)
+      doc.text(i+' / '+pages,196,289,{align:'right'})
+    }
+    return doc
+  }
   doc.setFontSize(16);doc.text(title,14,18)
   doc.setFontSize(9);doc.text(options.hotelName+' · Emitido '+new Date().toLocaleDateString('es-ES'),14,25)
   let head:string[]=[]
@@ -276,16 +375,12 @@ export async function buildStaffSectionPdf(options:{
   {
     head=['Trabajador','Fecha','Estado','Detalle']
     body=options.days.filter(d=>d.work_date.startsWith(String(options.year))&&
-       people.some(p=>p.id===d.operator_id)&&
-       (options.section==='VACACIONES'?['VACATION','VACATION_PREVIOUS'].includes(d.state):
-         ['MEDICAL_LEAVE','UNJUSTIFIED_ABSENCE','PERSONAL_DAY','PERMISSION'].includes(d.state)))
-      .filter(d=>options.section!=='VACACIONES'||!options.statusFilter||options.statusFilter==='ALL'||vacationStage(d)===options.statusFilter)
+      people.some(p=>p.id===d.operator_id)&&
+      ['MEDICAL_LEAVE','UNJUSTIFIED_ABSENCE','PERSONAL_DAY','PERMISSION'].includes(d.state))
       .sort((a,b)=>a.work_date.localeCompare(b.work_date)).map(d=>[
         names.get(d.operator_id)||'—',display(d.work_date),
-        options.section==='VACACIONES'?(d.state==='VACATION_PREVIOUS'?'Vac. año anterior':'Vacaciones'):
-          ({MEDICAL_LEAVE:'Baja',UNJUSTIFIED_ABSENCE:'Falta no justificada',PERSONAL_DAY:'Asuntos propios',PERMISSION:d.source_code||'Permiso'} as Record<string,string>)[d.state]||d.state,
-        options.section==='VACACIONES'?vacationStage(d)==='TAKEN'?'Disfrutadas':vacationStage(d)==='UPCOMING'?'Pendientes':'Por confirmar':
-          ({DOCUMENTED:'Documentada',PENDING:'Pendiente',UNJUSTIFIED:'No justificada',UNKNOWN:'Sin verificar'} as Record<string,string>)[d.state==='UNJUSTIFIED_ABSENCE'?'UNJUSTIFIED':d.justification]||'Sin verificar'
+        ({MEDICAL_LEAVE:'Baja',UNJUSTIFIED_ABSENCE:'Falta no justificada',PERSONAL_DAY:'Asuntos propios',PERMISSION:d.source_code||'Permiso'} as Record<string,string>)[d.state]||d.state,
+        ({DOCUMENTED:'Documentada',PENDING:'Pendiente',UNJUSTIFIED:'No justificada',UNKNOWN:'Sin verificar'} as Record<string,string>)[d.state==='UNJUSTIFIED_ABSENCE'?'UNJUSTIFIED':d.justification]||'Sin verificar'
       ])
   }
   autoTable(doc,{head:[head],body:body.length?body:[['Sin registros para el período',...head.slice(1).map(()=>'')]],

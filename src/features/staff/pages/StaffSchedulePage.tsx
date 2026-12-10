@@ -13,7 +13,7 @@ import {
   type StaffDay, type StaffNote, type StaffOperator,
   type StaffOvertime, type StaffVacation,
 } from '../staffModel'
-import { groupConsecutiveDays, groupVacationPeriods, loadAllStaffDays, loadAllStaffOvertime } from '../staffData'
+import { groupConsecutiveDays, groupVacationPeriods, loadAllStaffDays, loadAllStaffOvertime, loadVacationReportDays } from '../staffData'
 import StaffCalendar from '../StaffCalendar'
 import type { CalendarMode } from '../staffCalendarLayout'
 import StaffReport from '../StaffReport'
@@ -681,10 +681,11 @@ export default function StaffSchedulePage() {
     if(!hotel)return
     try{
       setError('')
+      const reportDays=section==='VACACIONES'?await loadVacationReportDays(hotel.id,year):{data:days,error:null}
+      if(reportDays.error)throw new Error(reportDays.error.message)
       await staffSectionPdf({
-        section,hotelName:hotel.name,year,operators,days,overtime,
-        operatorId:operatorFilter,
-        statusFilter:section==='VACACIONES'?vacationStatusFilter:undefined,
+        section,hotelName:hotel.name,year,operators,days:reportDays.data,overtime,
+        operatorId:operatorFilter,vacations,
       })
     }catch(e){setError('No se pudo generar el PDF: '+(e instanceof Error?e.message:'Error'))}
   }
