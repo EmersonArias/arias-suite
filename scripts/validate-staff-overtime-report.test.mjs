@@ -190,5 +190,7 @@ test('vacation statement groups contiguous dates across years, and does not subt
  const txt=content(doc)
  for(const label of ['Vacaciones 2026','Desde','Hasta','31/12/2026','01/01/2027','01/03/2027','Programadas','Por confirmar','Sin programar'])assert.ok(txt.includes(label),label)
  assert.ok(!txt.includes('(Trabajador)'))
+ assert.ok(!txt.includes('(Año de origen)'))
+ assert.ok(txt.includes('vacaciones de 2025'))
  assert.equal(vacationStatement(days,undefined,op,2026,'2026-12-10').pending,null)
 })

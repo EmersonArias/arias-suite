@@ -300,14 +300,14 @@ export async function buildStaffSectionPdf(options:{
       const first=doc.getCurrentPageInfo().pageNumber
       autoTable(doc,{head:[headers],body:rows.length?rows:[['Sin registros',...headers.slice(1).map(()=>'')]],
         startY:y,theme:'striped',styles:{fontSize:8.5,cellPadding:1.55,overflow:'linebreak',textColor:navy},
-        headStyles:{fillColor:navy,fontStyle:'bold'},alternateRowStyles:{fillColor:[237,243,246]},
+        headStyles:{fillColor:navy,textColor:[255,255,255],fontStyle:'bold',fontSize:9.5},alternateRowStyles:{fillColor:[237,243,246]},
         margin:{left:14,right:14,top:46,bottom:18},rowPageBreak:'avoid',showHead:'everyPage',
         columnStyles:Object.fromEntries(widths.map((w,i)=>[i,{cellWidth:w}])),
         willDrawPage:()=>{if(doc.getCurrentPageInfo().pageNumber!==first){head();if(continuation){
           doc.setTextColor(...navy);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(continuation+' (continuación)',14,41)
         }}},
         didParseCell:cell=>{if(cell.section==='body'&&headers[cell.column.index]==='Estado'){
-          cell.cell.styles.fontStyle='bold';if(cell.cell.raw==='Disfrutadas')cell.cell.styles.textColor=[0,105,90]
+          cell.cell.styles.fontStyle='bold';if(String(cell.cell.raw).startsWith('Disfrutadas'))cell.cell.styles.textColor=[0,105,90]
         }}
       })
       y=((doc as typeof doc & {lastAutoTable?:{finalY:number}}).lastAutoTable?.finalY??y)+6
@@ -321,9 +321,10 @@ export async function buildStaffSectionPdf(options:{
       ensure(Math.min(90,31+s.periods.length*6))
       const name=s.person.display_name+' | Vacaciones '+options.year
       subtitle(name)
-      table(['Año de origen','Desde','Hasta','Días','Estado'],s.periods.map(p=>[
-        p.origin===null?'Por confirmar':String(p.origin),display(p.start),display(p.end),String(p.count),p.status
-      ]),[27,35,35,18,67],name)
+      table(['Desde','Hasta','Días','Estado'],s.periods.map(p=>[
+        display(p.start),display(p.end),String(p.count),
+        p.status+(p.origin===options.year?'':p.origin===null?' (origen por confirmar)':' (vacaciones de '+p.origin+')')
+      ]),[43,43,20,76],name)
       ensure(26)
       doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(...navy)
       doc.text('Resumen del saldo '+options.year,14,y);y+=3
