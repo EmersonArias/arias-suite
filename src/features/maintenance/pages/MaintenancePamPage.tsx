@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Component, useEffect, useMemo, useState, type ReactNode, type ErrorInfo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CalendarDays, ClipboardList, FileText, Building2, Wrench, RefreshCw, ChevronRight, AlertCircle, Search } from 'lucide-react'
 import BrandLogo from '../../../shared/components/branding/BrandLogo'
@@ -76,12 +76,34 @@ async function load(hotelId:string):Promise<Dataset> {
   return {plans,assets,jobs,bindings,executions:executionGroups.flat(),links:linkGroups.flat(),providers}
 }
 
-export default function MaintenancePamPage({ embedded=false }: {embedded?:boolean}={}) {
+class PamErrorBoundary extends Component<{ children: ReactNode }, { message: string; attempt: number }> {
+  state = { message: '', attempt: 0 }
+  static getDerivedStateFromError(error: unknown) {
+    return { message: error instanceof Error ? error.message : 'Error inesperado de visualización' }
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error('PAM: error de visualización', error, info.componentStack) }
+  render() {
+    if (this.state.message) return <section role="alert" className="m-4 rounded-2xl border border-amber-200 bg-white p-5 text-slate-900">
+      <h1 className="text-xl font-bold">No se ha podido mostrar el PAM</h1>
+      <p className="mt-2 text-sm">Tus registros no se han modificado. Puedes reintentar o consultar la matriz original.</p>
+      <p className="mt-2 break-words rounded-lg bg-slate-100 p-3 font-mono text-xs">{this.state.message}</p>
+      <div className="mt-4 flex flex-wrap gap-3"><button type="button" className={btn} onClick={()=>this.setState(s=>({message:'',attempt:s.attempt+1}))}>Reintentar</button><Link className={btn} to="/registros-tecnicos/libros/plan-anual?vista=origen">Matriz original</Link><Link className={btn} to="/maintenance">Volver a mantenimiento</Link></div>
+    </section>
+    return <div key={this.state.attempt}>{this.props.children}</div>
+  }
+}
+export default function MaintenancePamPage() {
+  const {hotel}=useHotelScope()
+  return <PamErrorBoundary key={hotel?.id || 'no-hotel'}><PamDashboard /></PamErrorBoundary>
+}
+function PamDashboard({ embedded=false }: {embedded?:boolean}={}) {
   const navigate=useNavigate(), {hotel}=useHotelScope(), today=useHotelDay()
   const [data,setData]=useState<Dataset>(empty), [loading,setLoading]=useState(true), [error,setError]=useState(''), [attempt,setAttempt]=useState(0)
   const [search,setSearch]=useState(''), [freq,setFreq]=useState('ALL'), [kind,setKind]=useState('ALL'), [companyFilter,setCompanyFilter]=useState('ALL'), [stateFilter,setStateFilter]=useState('ALL')
   const [month,setMonth]=useState(0), [year,setYear]=useState(Number(today.slice(0,4))), [view,setView]=useState<'list'|'calendar'>('list'), [exporting,setExporting]=useState(false)
   const [expanded,setExpanded]=useState<string|null>(null)
+  const [page,setPage]=useState(1)
+  const pageSize=30
   useEffect(()=>{
     let active=true;setLoading(true);setError('');setData(empty)
     if(!hotel?.id){setLoading(false);setError('Selecciona un hotel de trabajo.');return}
@@ -116,6 +138,10 @@ export default function MaintenancePamPage({ embedded=false }: {embedded?:boolea
   const due=count(r=>['Vencida','Toca hoy'].includes(r.state)), unconfirmed=count(r=>!r.p.next_due_date), externalCount=count(r=>r.external), sheetCount=count(r=>r.needsSheet)
   const matching=rows.filter(r=>(freq==='ALL'||r.freq===freq)&&(kind==='ALL'||(kind==='EXT'?r.external:kind==='INT'?!r.external:kind==='F'?r.needsSheet:!r.needsSheet))&&(companyFilter==='ALL'||r.company===companyFilter)&&(stateFilter==='ALL'||(stateFilter==='DUE'?['Toca hoy','Vencida'].includes(r.state):stateFilter==='NO_DATE'?!r.p.next_due_date:r.state===stateFilter))&&(!month||r.planJobs.some(j=>j.month_number===month)||r.p.next_due_date?.startsWith(String(year)+'-'+String(month).padStart(2,'0')))&&normalize([r.p.code,r.name,r.asset?.name,r.asset?.code,r.asset?.source_id,r.location,r.company,r.actions,r.period,...r.books.map(bookTitle)].join(' ')).includes(normalize(search.trim())))
     .sort((a,b)=>{const rank=(s:string)=>({'Vencida':0,'Toca hoy':1,'Sin fecha confirmada':2,'Con incidencias hoy':3,'No conforme hoy':3,'Programada':4,'Realizada hoy':5} as Record<string,number>)[s]??6;return rank(a.state)-rank(b.state)||(a.p.next_due_date||'9999').localeCompare(b.p.next_due_date||'9999')||frequencies.indexOf(a.freq)-frequencies.indexOf(b.freq)||a.name.localeCompare(b.name,'es')||(a.asset?.name||'').localeCompare(b.asset?.name||'','es')})
+  useEffect(()=>{setPage(1);setExpanded(null)},[freq,kind,companyFilter,stateFilter,month,year,search,view])
+  const totalPages=Math.max(1,Math.ceil(matching.length/pageSize))
+  const currentPage=Math.min(page,totalPages)
+  const displayed=matching.slice((currentPage-1)*pageSize,currentPage*pageSize)
   const filteredJobs=matching.flatMap(r=>r.planJobs.filter(j=>!month||j.month_number===month))
   const clear=()=>{setSearch('');setFreq('ALL');setKind('ALL');setCompanyFilter('ALL');setStateFilter('ALL');setMonth(0)}
   async function exportPdf(){
@@ -164,7 +190,7 @@ export default function MaintenancePamPage({ embedded=false }: {embedded?:boolea
     {error&&<p role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{error}</p>}
     {loading?<p role="status" className="rounded-xl bg-white p-6 text-slate-600">Cargando planes, equipos y calendario…</p>:!matching.length?<p className="rounded-xl border bg-white p-6 text-slate-600">No hay planes que coincidan con estos filtros.</p>:view==='list'?<section className="space-y-2" aria-label="Trabajos del PAM">
       <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.15fr)_minmax(0,1.2fr)] gap-3 px-4 py-2 text-xs font-bold uppercase tracking-wide text-slate-500 lg:grid"><span>Trabajo y equipo</span><span>Periodicidad / ubicación</span><span>Actuación / ficha</span><span>Responsable</span><span>Fecha / estado</span></div>
-      {matching.map(r=><article key={r.p.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.15fr)_minmax(0,1.2fr)]">
+      {displayed.map(r=><article key={r.p.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.15fr)_minmax(0,1.2fr)]">
         <div className="min-w-0"><span className="text-[11px] font-semibold text-sky-800">{r.asset?.code||'Equipo sin vincular'}{r.asset?.source_id!=null?' · ID '+r.asset.source_id:''}</span><h3 className="mt-1 text-sm font-bold text-slate-900">{r.name}</h3><p className="mt-1 text-sm text-slate-600">{r.asset?.name||'Activo pendiente de identificar'}</p></div>
         <div><span className="text-[11px] font-semibold text-slate-500 lg:hidden">Periodicidad / ubicación</span><p className="font-semibold">{r.period}</p><p className="mt-1 text-xs text-slate-600">{r.location}</p></div>
         <div><span className="text-[11px] font-semibold text-slate-500 lg:hidden">Actuación</span><p className="flex items-start gap-1 text-sm font-semibold">{r.needsSheet?<FileText size={16} className="shrink-0 text-sky-700"/>:<Wrench size={16} className="shrink-0 text-slate-500"/>}{r.actions}</p>{r.books.map(b=><Link key={b} to={bookHref(b)} className="mt-1 block text-xs font-semibold text-sky-800 underline">{bookTitle(b)} · Abrir libro</Link>)}{r.needsSheet&&!r.books.length&&<p className="mt-1 text-xs text-amber-800">Ficha prevista · sin libro vinculado</p>}{r.external&&<p className="mt-1 text-xs text-slate-500">Comprobar parte de servicio</p>}</div>
@@ -172,7 +198,8 @@ export default function MaintenancePamPage({ embedded=false }: {embedded?:boolea
         <div><span className={'inline-flex rounded-full px-2 py-1 text-xs font-bold '+badge(r.state)}>{r.state}</span><p className="mt-1 text-sm font-semibold">{r.p.next_due_date?'Próxima: '+dateText(r.p.next_due_date):'Fecha operativa: sin definir'}</p><p className="mt-1 text-xs text-slate-500">{r.sourceUpcoming?'Próxima previsión: '+dateText(r.sourceUpcoming):r.sourcePast?'Última previsión pendiente: '+dateText(r.sourcePast):'Sin marcas pendientes en '+year}</p>{r.latest&&<p className="text-xs text-slate-500">Último registro: {dateText(hotelDay(new Date(r.latest.executed_at!)))}</p>}</div>
       </div><div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2"><span className="text-xs text-slate-500">{r.p.code} · {r.planJobs.length} previsiones en {year}</span><div className="flex flex-wrap items-center gap-3"><button className="text-xs font-semibold text-sky-800" type="button" aria-expanded={expanded===r.p.id} onClick={()=>setExpanded(expanded===r.p.id?null:r.p.id)}>{expanded===r.p.id?'Ocultar fechas':'Ver fechas previstas'}</button>{r.asset&&<Link className="inline-flex items-center gap-1 text-sm font-semibold text-sky-800" to={'/maintenance/pam/'+r.asset.id+'?planId='+encodeURIComponent(r.p.id)}>Gestionar plan <ChevronRight size={16}/></Link>}</div></div>
       {expanded===r.p.id&&<div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs"><strong>Previsión importada {year}</strong><div className="mt-2 flex flex-wrap gap-2">{r.planJobs.length?r.planJobs.map(j=><span key={j.id} className="rounded-md border bg-white px-2 py-1">{dateText(j.scheduled_date)} · {j.status==='PENDING'?'Pendiente en calendario':j.status==='COMPLETED'?'Completada en calendario':j.status}</span>):<span>Sin fechas importadas.</span>}</div>{r.p.schedule_notes&&<p className="mt-2">Notas: {r.p.schedule_notes}</p>}</div>}
-      </article>)}</section>:<section className="overflow-hidden rounded-2xl border bg-white shadow-sm"><div className="p-4"><h2 className="font-bold">Calendario de previsiones · {year}</h2><p className="mt-1 text-xs text-slate-600">Cada celda indica cuántas marcas de planificación se importaron ese mes. No acredita ejecución. Selecciona un mes para filtrar los trabajos.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[1000px] border-collapse text-xs"><thead className="bg-slate-100"><tr><th className="sticky left-0 z-10 min-w-56 bg-slate-100 p-3 text-left">Trabajo / equipo</th><th className="p-2 text-left">Periodo</th>{months.map((m,i)=><th key={m} className="p-2"><button type="button" onClick={()=>{setMonth(month===i+1?0:i+1);setView('list')}} className="font-bold text-sky-900 underline">{m.slice(0,3)}</button></th>)}</tr></thead><tbody>{matching.map(r=><tr key={r.p.id} className="border-t"><th className="sticky left-0 bg-white p-3 text-left font-semibold">{r.name}<span className="mt-1 block font-normal text-slate-500">{r.asset?.code} · {r.asset?.name}</span></th><td className="p-2">{r.period}</td>{months.map((m,i)=>{const jobs=r.planJobs.filter(j=>j.month_number===i+1);return <td key={m} className="p-1 text-center">{jobs.length?<button type="button" title={jobs.map(j=>dateText(j.scheduled_date)).join(', ')} onClick={()=>{setMonth(i+1);setView('list');setSearch(r.p.code)}} className="min-w-9 rounded-md bg-sky-100 px-2 py-2 font-semibold text-sky-900">{jobs.length}</button>:<span className="text-slate-300">—</span>}</td>})}</tr>)}</tbody></table></div></section>}
+      </article>)}</section>:<section className="overflow-hidden rounded-2xl border bg-white shadow-sm"><div className="p-4"><h2 className="font-bold">Calendario de previsiones · {year}</h2><p className="mt-1 text-xs text-slate-600">Cada celda indica cuántas marcas de planificación se importaron ese mes. No acredita ejecución. Selecciona un mes para filtrar los trabajos.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[1000px] border-collapse text-xs"><thead className="bg-slate-100"><tr><th className="sticky left-0 z-10 min-w-56 bg-slate-100 p-3 text-left">Trabajo / equipo</th><th className="p-2 text-left">Periodo</th>{months.map((m,i)=><th key={m} className="p-2"><button type="button" onClick={()=>{setMonth(month===i+1?0:i+1);setView('list')}} className="font-bold text-sky-900 underline">{m.slice(0,3)}</button></th>)}</tr></thead><tbody>{displayed.map(r=><tr key={r.p.id} className="border-t"><th className="sticky left-0 bg-white p-3 text-left font-semibold">{r.name}<span className="mt-1 block font-normal text-slate-500">{r.asset?.code} · {r.asset?.name}</span></th><td className="p-2">{r.period}</td>{months.map((m,i)=>{const jobs=r.planJobs.filter(j=>j.month_number===i+1);return <td key={m} className="p-1 text-center">{jobs.length?<button type="button" title={jobs.map(j=>dateText(j.scheduled_date)).join(', ')} onClick={()=>{setMonth(i+1);setView('list');setSearch(r.p.code)}} className="min-w-9 rounded-md bg-sky-100 px-2 py-2 font-semibold text-sky-900">{jobs.length}</button>:<span className="text-slate-300">—</span>}</td>})}</tr>)}</tbody></table></div></section>}
+    {!loading&&matching.length>pageSize&&<div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-3 text-sm"><span>{(currentPage-1)*pageSize+1}–{Math.min(currentPage*pageSize,matching.length)} de {matching.length} planes · Página {currentPage} de {totalPages}</span><div className="flex gap-2"><button type="button" className={btn} disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Anterior</button><button type="button" className={btn} disabled={currentPage>=totalPages} onClick={()=>setPage(currentPage+1)}>Siguiente</button></div></div>}
     <nav className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-sky-800"><Link to="/registros-tecnicos/libros/plan-anual?vista=origen">Consultar matriz original del PAM</Link><Link to="/registros-tecnicos">Registros técnicos</Link><Link to="/apparatusregistry">Inventario de equipos</Link><Link to="/providers">Proveedores</Link></nav>
   </div></div>
 }
