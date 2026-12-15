@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { BookDefinition, BookEntry } from './types'
+import { supabase } from '../../lib/supabase'
 import { controlSchedule } from './bookSchedule'
 import { catalogTargets, loadBookCatalog, isRoomBook } from './bookCatalog'
 import type { BookCatalog, CatalogTarget } from './bookCatalog'
@@ -11,6 +12,16 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect, reco
   const [catalog, setCatalog] = useState<BookCatalog>({ locations: [], assets: [], units: [] })
   const [error, setError] = useState(''), [loading, setLoading] = useState(true)
   const [floor, setFloor] = useState(''), [zone, setZone] = useState(''), [query, setQuery] = useState('')
+  const [pumpPlanIds, setPumpPlanIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    if (book.id !== 'bombas') return
+    let active = true
+    setPumpPlanIds(null)
+    supabase.from('technical_book_plan_bindings').select('equipment_id').eq('hotel_id', entry.hotelId).eq('book_id', book.id).then(({ data, error }) => {
+      if (active && !error) setPumpPlanIds(new Set((data || []).map(row => String(row.equipment_id))))
+    })
+    return () => { active = false }
+  }, [book.id, entry.hotelId])
   const [onlyPending, setOnlyPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -53,8 +64,8 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect, reco
     {!loading && !error && !targets.length && <p className="text-sm sm:col-span-2">Completa el catálogo para registrar esta revisión.</p>}
     {!loading && !error && <section className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold">Equipos y ubicaciones de este libro ({targets.length})</h3><label className="text-xs"><input type="checkbox" checked={onlyPending} onChange={e => setOnlyPending(e.target.checked)} /> Solo pendientes según frecuencia</label></div>
-      <p className="mt-1 text-xs text-slate-600">Selecciona una fila para abrir su ficha. El estado se calcula con las revisiones finalizadas del libro, no con el estado operativo del equipo.</p>
-      <div className="mt-2 max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="p-2">Código / equipo</th><th className="p-2">Ubicación</th><th className="p-2">Registro</th></tr></thead><tbody>{rows.map(target => { const state = states.get(target.key); return <tr className="border-t bg-white" key={target.key}><td className="p-2"><button type="button" className="text-left font-semibold text-sky-800 underline" onClick={() => onSelect(target)}>{target.label}</button>{target.code && !target.label.startsWith(target.code) && <span className="block text-slate-500">{target.code}</span>}</td><td className="p-2">{target.path}</td><td className="p-2">{state?.due ? 'Pendiente' : 'Registrado'}{state?.draft ? ' · Borrador' : ''}{state?.last ? ' · ' + state.last.date : ''}</td></tr> })}</tbody></table>{!rows.length && <p className="p-3 text-xs">No hay equipos que coincidan con los filtros.</p>}</div>
+      <p className="mt-1 text-xs text-slate-600">Selecciona una fila para abrir su ficha. El estado se calcula con las revisiones finalizadas del libro, no con el estado operativo del equipo.</p>{book.id === 'bombas' && <p className="mt-1 text-xs text-slate-600">El catálogo incluye grupos de bombas y equipos candidatos. Comprueba los grupos sin vinculación PAM antes de incorporarlos al plan; la numeración individual debe coincidir con la placa real.</p>}
+      <div className="mt-2 max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="p-2">Código / equipo</th><th className="p-2">Ubicación</th><th className="p-2">Registro</th></tr></thead><tbody>{rows.map(target => { const state = states.get(target.key); return <tr className="border-t bg-white" key={target.key}><td className="p-2"><button type="button" className="text-left font-semibold text-sky-800 underline" onClick={() => onSelect(target)}>{target.label}</button>{target.code && !target.label.startsWith(target.code) && <span className="block text-slate-500">{target.code}</span>}</td><td className="p-2">{target.path}</td><td className="p-2">{state?.due ? 'Pendiente' : 'Registrado'}{state?.draft ? ' · Borrador' : ''}{state?.last ? ' · ' + state.last.date : ''}{book.id === 'bombas' && pumpPlanIds && <span className="block text-slate-500">{pumpPlanIds.has(target.assetId || '') ? 'Vinculado al PAM' : 'Sin vinculación PAM'}</span>}</td></tr> })}</tbody></table>{!rows.length && <p className="p-3 text-xs">No hay equipos que coincidan con los filtros.</p>}</div>
     </section>}
     <div className="flex flex-wrap gap-4 text-xs text-sky-800 sm:col-span-2"><Link to="/maintenance/structure">Gestionar ubicaciones</Link><Link to="/apparatusregistry">Gestionar activos</Link>{['extintores', 'bie'].includes(book.id) && <Link to={'/registros-tecnicos/catalogo/' + book.id}>Actualizar listado de unidades</Link>}</div>
   </div>
