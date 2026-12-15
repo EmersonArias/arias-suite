@@ -8,7 +8,7 @@ async function pages<T>(get:(from:number,to:number)=>PromiseLike<QueryPage<T>>) 
   const all:T[]=[]
   for(let offset=0;;offset+=500){const r=await get(offset,offset+499);if(r.error)throw new Error(r.error.message);const rows=r.data||[];all.push(...rows);if(rows.length<500)return all}
 }
-async function load(hotelId:string):Promise<Dataset> {
+export async function load(hotelId:string):Promise<Dataset> {
   const [plans,assets,jobs,bindings]=await Promise.all([
     pages<Plan>((a,b)=>supabase.from('maintenance_plans').select('id,apparatus_registry_id,code,name,maintenance_type,external_company,provider_id,periodicity_value,periodicity_unit,next_due_date,start_date,booking_required,schedule_notes').eq('hotel_id',hotelId).eq('active',true).order('id').range(a,b)),
     pages<Asset>((a,b)=>supabase.from('apparatus_registry').select('id,source_id,code,name,plant,location,maintenance').eq('hotel_id',hotelId).order('id').range(a,b)),
