@@ -177,9 +177,9 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
     if (Object.values(entry.answers).some(a => a.value || a.note) && !await confirm({ title: 'Cambiar controles', message: 'Cambiar la frecuencia vaciará los controles de este borrador. ¿Continuar?', confirmLabel: 'Cambiar', variant: 'warning' })) return
     setEntry(e => ({ ...e, frequency: value, controlIds: undefined, answers: {}, controlEquipmentIds: undefined, pamTicketId: undefined, pamOutcome: undefined })); setShowErrors(false); setErrors([])
   }
-  async function exportPdf(rows: BookEntry[]) {
+  async function exportPdf(rows: BookEntry[], unsaved = false) {
     if (!rows.length) { await alert({ title: 'Sin registros', message: 'Guarda una revisión o cambia los filtros antes de exportar.' }); return }
-    try { const { buildBookPdf } = await import('./bookPdf'); previewPdf(await buildBookPdf(book, rows, hotelName, demo), `${demo ? 'PRUEBA-' : ''}${book.code}-${book.id}.pdf`) }
+    try { const { buildBookPdf } = await import('./bookPdf'); previewPdf(await buildBookPdf(book, rows, hotelName, demo, unsaved), `${demo ? 'PRUEBA-' : unsaved ? 'BORRADOR-' : ''}${book.code}-${book.id}.pdf`) }
     catch (e) { await alert({ title: 'No se pudo generar el PDF', message: e instanceof Error ? e.message : 'Comprueba los datos del registro.' }) }
   }
   async function photos(files: FileList | null) {
@@ -203,7 +203,7 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
       {tab === 'form' && <>
         <button className={button} disabled={busy} onClick={async () => { if (await canLeave()) reset(createEntry(book, scope), null) }}><ClipboardPlus size={17} />Nueva revisión</button>
         {!readOnly ? <><button className={button} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(false)}><Save size={17} />Guardar borrador</button><button className={button + ' border-teal-600 bg-teal-600 text-white hover:bg-teal-700'} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(true)}><CheckCircle2 size={17} />Finalizar revisión</button><button className={button} disabled={!dirty || busy} onClick={async () => { if (await canLeave()) reset(baseline ? structuredClone(baseline) : createEntry(book, scope), baseline) }}><X size={17} />Cancelar</button></> : null}
-        <button className={button} disabled={(!demo && (!baseline || dirty)) || busy} onClick={() => void exportPdf(demo ? [entry] : baseline ? [baseline] : [])}><FileText size={17} />Previsualizar PDF de la ficha</button>
+        <button className={button} disabled={busy} onClick={() => void exportPdf(baseline && !dirty ? [baseline] : [pendingEntry], !baseline || dirty)}><FileText size={17} />Previsualizar PDF de la ficha</button>
       </>}
     </nav>
     <section className="mb-3 grid grid-cols-2 gap-2 rounded-xl border bg-white p-3 text-sm"><div><strong>{bookRecords.filter(r => r.status === 'FINAL').length}</strong> revisiones finalizadas</div><div><strong>{bookRecords.filter(r => r.status === 'DRAFT').length}</strong> borradores</div><button type="button" className={button} onClick={() => setTab('history')}>Consultar registros guardados</button><button type="button" className={button} disabled={!bookRecords.length} onClick={() => void exportPdf(bookRecords)}>PDF del libro</button></section>
@@ -219,12 +219,12 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
       {foreignDraft && <p className="mb-4 p-3 text-sm text-slate-600">Borrador de otro usuario. Solo su autor puede modificarlo.</p>}
       {notice && <p role="status" className="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-800">{notice}</p>}
       {!!errors.length && <div role="alert" data-book-errors className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>No se ha guardado.</strong><ul className="mt-2 list-disc space-y-1 pl-5">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
-      {(book.id !== 'legionella' || ['ALL', 'M'].includes(entry.frequency)) && <PamTicketPicker hotelId={scope.hotelId} bookId={book.id} readOnly={readOnly} ticketId={entry.pamTicketId} outcome={entry.pamOutcome}
+      {!(entry.unitId && ['cuadros-bt','bombas'].includes(book.id)) && (book.id !== 'legionella' || ['ALL', 'M'].includes(entry.frequency)) && <PamTicketPicker hotelId={scope.hotelId} bookId={book.id} readOnly={readOnly} ticketId={entry.pamTicketId} outcome={entry.pamOutcome}
         onSelect={t => setEntry(e => ({ ...e, pamTicketId: t?.ticket_id, pamOutcome: undefined, asset: e.asset || t?.equipment || '', location: e.location || t?.location || '' }))}
         onOutcome={value => update('pamOutcome', value)} />}
       <section className="mb-2 rounded-xl border bg-white p-2"><h2 className="mb-2 font-bold text-slate-800">Datos de la revisión</h2><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <BookTargetPicker book={book} entry={entry} disabled={readOnly || campaignLoading || !!entry.supersedes || !!entry.campaignTargetId} onSelect={target => void selectTarget(target)} records={bookRecords} />
-        <p className="text-xs text-slate-600">{baseline ? [baseline.date, baseline.time, baseline.technician].join(' · ') : 'Fecha, hora y operario se registran al guardar.'}</p>
+        <p className="text-xs text-slate-600">{entry.unitId && ['cuadros-bt','bombas'].includes(book.id) ? 'Ficha individual: no cierra automáticamente el ticket global del grupo. ' : ''}{baseline ? [baseline.date, baseline.time, baseline.technician].join(' · ') : 'Fecha, hora y operario se registran al guardar.'}</p>
         <label className="text-xs font-semibold text-slate-600">Campaña / trimestre / revisión<input value={entry.campaign} disabled={readOnly} maxLength={300} onChange={e => update('campaign', e.target.value)} placeholder="Ej. 2026 · 4.ª revisión" className={input + ' mt-1'} /></label>
         {book.fields.some(f => f.frequency) && <label className="text-xs font-semibold text-slate-600">Controles de esta visita<select value={entry.frequency} disabled={readOnly || !!entry.supersedes} onChange={e => void changeFrequency(e.target.value)} className={input + ' mt-1'}>{Object.entries(frequencyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
         {entry.supersedes && <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Motivo de rectificación *<textarea value={entry.correctionReason} disabled={readOnly} maxLength={3000} onChange={e => update('correctionReason', e.target.value)} className={input + ' mt-1'} /></label>}
