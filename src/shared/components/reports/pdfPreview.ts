@@ -26,7 +26,11 @@ export function previewPdf(doc: jsPDF, filename: string): void {
   generate.type = 'button'; generate.textContent = 'Generar PDF'
   generate.style.cssText = 'background:#173e59;color:white;padding:10px 16px;border-radius:6px;font-weight:600;'
   generate.onclick = () => doc.save(filename)
-  footer.append(open, generate)
+  const print = document.createElement('button')
+  print.type = 'button'; print.textContent = 'Imprimir'
+  print.style.cssText = 'padding:10px 16px;border:1px solid #cbd5e1;border-radius:6px;'
+  print.onclick = () => { try { if (!frame.contentWindow) throw new Error('Vista previa no disponible'); frame.contentWindow.focus(); frame.contentWindow.print() } catch { window.open(url, '_blank', 'noopener,noreferrer') } }
+  footer.append(open, generate, print)
   layout.append(header, frame, footer); dialog.append(layout)
   dialog.addEventListener('close', () => { dialog.remove(); URL.revokeObjectURL(url) }, { once: true })
   document.body.append(dialog)
