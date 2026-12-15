@@ -3,8 +3,8 @@
 ## Rama de trabajo
 
 - Trabajar por defecto en `staging` o en ramas creadas desde ella.
-- La rama que alimenta actualmente produccion es `feature/arias-suite-common-ui-v1`. No confundir su nombre con un entorno de pruebas.
-- No publicar cambios en esa rama, fusionar hacia ella, promover despliegues ni cambiar dominios de produccion hasta que los cambios esten revisados y probados y el usuario indique que se publiquen.
+- Antes de iniciar trabajo, verificar el SHA que sirve el dominio `arias-suite.vercel.app` en Vercel. No usar ramas historicas como base sin comprobar la version activa.
+- No publicar, fusionar hacia produccion, promover despliegues ni cambiar dominios de produccion sin aprobacion expresa de Emerson de la version candidata concreta.
 - `main` y las otras ramas historicas no son la base actual de desarrollo. No sustituirlas, borrarlas ni fusionarlas en bloque para preparar pruebas.
 
 ## Base de datos y servicios
@@ -18,3 +18,11 @@
 ## Costes
 
 - Priorizar opciones gratuitas. No contratar planes, habilitar facturacion ni crear recursos de pago sin autorizacion expresa.
+
+## Previsualizacion privada y aprobacion (15/12/2026)
+
+- Usar una rama candidata derivada del SHA activo en produccion; no publicar automaticamente. Tras la compilacion, presentar un enlace de pruebas.
+- Rama aislada `preview/pam-visual`: solo muestras ficticias, sin autenticacion de Arias Suite, sin Supabase ni operaciones reales. Reutiliza el componente visual de la candidata, pero tiene un punto de entrada separado. Nunca desplegar esta rama en produccion ni fusionar su punto de entrada de pruebas.
+- No desactivar la proteccion de Vercel del proyecto. Si se necesita acceso sin contrasena, usar un enlace temporal compartible limitado exclusivamente a la muestra aislada. No incluir datos personales, datos reales del hotel, credenciales ni secretos en la muestra.
+- Tras aprobacion explicita, publicar exclusivamente el SHA de la rama candidata validada (no el SHA de la maqueta), verificar el dominio real y conservar un punto de rollback. Sin aprobacion, dejar produccion intacta.
+- Los cambios visuales de modulos siguientes se incorporan al entorno de pruebas con datos sinteticos. El entorno no equivale a una comprobacion de autenticacion, permisos ni integracion real con Supabase.
