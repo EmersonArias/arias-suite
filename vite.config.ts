@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+if (process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'preview') throw new Error('La rama de pruebas con datos reales solo admite Preview.')
 const version=process.env.VERCEL_GIT_COMMIT_SHA||'local-'+Date.now()
 export default defineConfig({
   define:{__ARIAS_BUILD_VERSION__:JSON.stringify(version)},
