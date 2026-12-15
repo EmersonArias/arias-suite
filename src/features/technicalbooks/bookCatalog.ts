@@ -17,7 +17,7 @@ export type CatalogUnit = {
 export type BookCatalog = { locations: CatalogLocation[]; assets: CatalogAsset[]; units: CatalogUnit[] }
 export type CatalogTarget = {
   key: string; label: string; path: string; locationId: string; assetId?: string; unitId?: string
-  floor: string; metadata?: Record<string, string>
+  floor: string; metadata?: Record<string, string>; code?: string
 }
 const roomBooks = new Set(['fancoils', 'fondo-habitaciones', 'revision-habitaciones'])
 export const isRoomBook = (bookId: string) => roomBooks.has(bookId)
@@ -92,7 +92,7 @@ export function catalogTargets(catalog: BookCatalog, bookId: string): CatalogTar
   } else if (bookId === 'extintores' || bookId === 'bie' || (bookId === 'cuadros-bt' && catalog.units.some(row => row.active && row.book_id === bookId))) {
     targets = catalog.units.filter(row => row.active && row.book_id === bookId && activeLocations.has(row.location_id || '')).map(row => ({
       key: 'unit:' + row.id, label: row.code + ' · ' + row.name, path: path(row.location_id!), locationId: row.location_id!,
-      assetId: row.equipment_id, unitId: row.id, floor: floorOf(catalog.locations, row.location_id!)?.name || '', metadata: row.metadata,
+      assetId: row.equipment_id, unitId: row.id, code: row.code, floor: floorOf(catalog.locations, row.location_id!)?.name || '', metadata: row.metadata,
     }))
   } else {
     const allowed = (asset: CatalogAsset) => {
@@ -112,7 +112,7 @@ export function catalogTargets(catalog: BookCatalog, bookId: string): CatalogTar
     targets = catalog.assets.filter(row => row.active && allowed(row) && activeLocations.has(row.location_id || '')).map(row => ({
       key: 'asset:' + row.id, label: (row.source_id ?? row.code) + ' · ' + row.name +
         (catalog.assets.some(other => other.active && other.id !== row.id && other.source_id === row.source_id && other.name === row.name) ? ' · ' + row.code : ''), path: path(row.location_id!),
-      locationId: row.location_id!, assetId: row.id, floor: floorOf(catalog.locations, row.location_id!)?.name || '',
+      locationId: row.location_id!, assetId: row.id, code: row.code, floor: floorOf(catalog.locations, row.location_id!)?.name || '',
     }))
     if (bookId === 'legionella') {
       targets.push(...catalogTargets(catalog, 'revision-habitaciones'))
