@@ -23,11 +23,12 @@ const roomBooks = new Set(['fancoils', 'fondo-habitaciones', 'revision-habitacio
 export const isRoomBook = (bookId: string) => roomBooks.has(bookId)
 export function selectCatalogTarget(entry: BookEntry, target: CatalogTarget): BookEntry {
   const answers: BookEntry['answers'] = {}
-  if (target.unitId) {
+  if (target.unitId && ['extintores', 'bie'].includes(entry.bookId)) {
     answers.type = { value: target.metadata?.type || '', note: '' }
     if (entry.bookId === 'extintores') answers.plate = { value: target.metadata?.plate || '', note: '' }
     else answers.sign = { value: target.metadata?.sign || '', note: '' }
   }
+  if (entry.bookId === 'cuadros-bt') answers['panel-name'] = { value: target.label, note: '' }
   if (entry.bookId === 'fancoils-comunes') answers['equipment-id'] = { value: target.label, note: '' }
   if (entry.bookId === 'pci') answers['control-B36'] = { value: 'NA', note: 'La megafonía del hotel se utiliza para música.' }
   return { ...entry, asset: target.label, location: target.path, targetKey: target.key, assetId: target.assetId,
@@ -88,7 +89,7 @@ export function catalogTargets(catalog: BookCatalog, bookId: string): CatalogTar
     targets = catalog.locations.filter(row => row.active && row.location_type === 'HABITACION').map(row => ({
       key: 'location:' + row.id, label: row.code || row.name, path: path(row.id), locationId: row.id, floor: floorOf(catalog.locations, row.id)?.name || '',
     }))
-  } else if (bookId === 'extintores' || bookId === 'bie') {
+  } else if (bookId === 'extintores' || bookId === 'bie' || (bookId === 'cuadros-bt' && catalog.units.some(row => row.active && row.book_id === bookId))) {
     targets = catalog.units.filter(row => row.active && row.book_id === bookId && activeLocations.has(row.location_id || '')).map(row => ({
       key: 'unit:' + row.id, label: row.code + ' · ' + row.name, path: path(row.location_id!), locationId: row.location_id!,
       assetId: row.equipment_id, unitId: row.id, floor: floorOf(catalog.locations, row.location_id!)?.name || '', metadata: row.metadata,
@@ -101,9 +102,9 @@ export function catalogTargets(catalog: BookCatalog, bookId: string): CatalogTar
       if (bookId === 'pci') return id === 341
       if (bookId === 'rociadores') return [17, 55, 212, 243, 328, 341].includes(id || 0)
       if (bookId === 'legionella') return /ACS|AFSCH|AFCH|AGUA|ALJIBE|DUCHA|CLOR|DOSIFIC/i.test(asset.name)
-      if (bookId === 'bombas') return /BOMBA/i.test(asset.name)
+      if (bookId === 'bombas') return /BOMBA|BOMBEO/i.test(asset.name) && !/CUADRO/i.test(asset.name)
       if (bookId === 'climatizadores') return /CLIMA|EXTRACT|VENTIL/i.test(asset.name) && !/fan.?coil/i.test(asset.name)
-      if (bookId === 'cuadros-bt') return /CUADRO|SUBCUADRO/i.test(asset.name)
+      if (bookId === 'cuadros-bt') return /CUADRO|CGBT/i.test(asset.name)
       if (bookId === 'luces-emergencia') return id === 11
       if (bookId === 'puertas-cortafuegos') return id === 9
       return true
