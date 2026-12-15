@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadPdfLibraries } from '../../shared/components/reports/loadPdfLibraries'
 import { previewPdf } from '../../shared/components/reports/pdfPreview'
-import { Link, useSearchParams } from 'react-router-dom'
-import MaintenancePamPage from '../maintenance/pages/MaintenancePamPage'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useHotelScope } from '../../shared/context/HotelScopeContext'
 import { sourceCatalog } from './bookDefinitions'
 import { loadBookCatalog, loadPamCatalog, locationPath } from './bookCatalog'
@@ -11,7 +10,7 @@ import type { CatalogAsset, CatalogLocation, PamCatalogGroup, PamCatalogMark } f
 const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 export default function ReferenceCatalog({ mode }: { mode: string }) {
   const [params] = useSearchParams()
-  if (mode === 'plan-anual' && params.get('vista') !== 'origen') return <MaintenancePamPage embedded />
+  if (mode === 'plan-anual' && params.get('vista') !== 'origen') return <Navigate to="/maintenance/pam" replace />
   return <OriginalReferenceCatalog mode={mode} />
 }
 function OriginalReferenceCatalog({ mode }: { mode: string }) {
