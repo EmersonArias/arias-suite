@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { loadPdfLibraries } from '../../shared/components/reports/loadPdfLibraries'
 import { previewPdf } from '../../shared/components/reports/pdfPreview'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import MaintenancePamPage from '../maintenance/pages/MaintenancePamPage'
 import { useHotelScope } from '../../shared/context/HotelScopeContext'
 import { sourceCatalog } from './bookDefinitions'
 import { loadBookCatalog, loadPamCatalog, locationPath } from './bookCatalog'
@@ -9,6 +10,11 @@ import type { CatalogAsset, CatalogLocation, PamCatalogGroup, PamCatalogMark } f
 
 const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 export default function ReferenceCatalog({ mode }: { mode: string }) {
+  const [params] = useSearchParams()
+  if (mode === 'plan-anual' && params.get('vista') !== 'origen') return <MaintenancePamPage embedded />
+  return <OriginalReferenceCatalog mode={mode} />
+}
+function OriginalReferenceCatalog({ mode }: { mode: string }) {
   const { hotel } = useHotelScope()
   const [query, setQuery] = useState(''), [error, setError] = useState(''), [loading, setLoading] = useState(true)
   const [assets, setAssets] = useState<CatalogAsset[]>([]), [locations, setLocations] = useState<CatalogLocation[]>([])
@@ -60,7 +66,7 @@ export default function ReferenceCatalog({ mode }: { mode: string }) {
     <button type="button" disabled={loading || !!error || !(mode === 'plan-anual' ? visiblePlans.length : visibleAssets.length)} onClick={() => void exportReference()} className="mb-3 rounded-xl bg-sky-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">Previsualizar PDF / Imprimir</button>
     {loading && <p role="status">Cargando el catálogo del hotel…</p>}
     {error && <p role="alert">{error} <button type="button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></p>}
-    <div className="mb-3 flex flex-wrap gap-4 text-xs text-sky-800"><Link to="/maintenance/pam">Abrir PAM</Link><Link to="/apparatusregistry">Gestionar activos</Link><Link to="/maintenance/structure">Gestionar ubicaciones</Link></div>
+    <div className="mb-3 flex flex-wrap gap-4 text-xs text-sky-800"><Link to="/maintenance/pam">Volver a la vista operativa del PAM</Link><Link to="/apparatusregistry">Gestionar activos</Link><Link to="/maintenance/structure">Gestionar ubicaciones</Link></div>
     <div className="overflow-x-auto">{mode === 'plan-anual' ? <>
       <table className="w-full min-w-[1100px] text-left text-xs"><caption className="mb-2 text-left font-semibold">Plan anual {year || '—'} · Las posiciones indican las divisiones de cada mes.</caption>
         <thead><tr><th className="p-2">Trabajo / equipos</th>{months.map(month => <th key={month} className="p-2">{month}</th>)}</tr></thead>
