@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { BookDefinition, BookEntry } from './types'
+import { controlSchedule } from './bookSchedule'
 import { catalogTargets, loadBookCatalog, isRoomBook } from './bookCatalog'
 import type { BookCatalog, CatalogTarget } from './bookCatalog'
 
 const input = 'mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-100'
-type Props = { book: BookDefinition; entry: BookEntry; disabled: boolean; onSelect: (target: CatalogTarget) => void }
-export default function BookTargetPicker({ book, entry, disabled, onSelect }: Props) {
+type Props = { book: BookDefinition; entry: BookEntry; disabled: boolean; records: BookEntry[]; onSelect: (target: CatalogTarget) => void }
+export default function BookTargetPicker({ book, entry, disabled, onSelect, records }: Props) {
   const [catalog, setCatalog] = useState<BookCatalog>({ locations: [], assets: [], units: [] })
   const [error, setError] = useState(''), [loading, setLoading] = useState(true)
   const [floor, setFloor] = useState(''), [zone, setZone] = useState(''), [query, setQuery] = useState('')
+  const [onlyPending, setOnlyPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
@@ -29,6 +31,14 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect }: Pr
   const zones = [...new Set(targets.filter(row => !floor || row.floor === floor).map(row => row.path))]
   const visible = targets.filter(row => (!floor || row.floor === floor) && (!zone || row.path === zone) &&
     (row.label + ' ' + row.path).toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es')))
+  const states = useMemo(() => new Map(targets.map(target => {
+    const matches = records.filter(r => r.targetKey === target.key)
+    const last = matches.filter(r => r.status === 'FINAL').sort((a,b) => b.date.localeCompare(a.date))[0]
+    const draft = matches.some(r => r.status === 'DRAFT')
+    const due = !last || controlSchedule(book, {...entry, id: '', asset: target.label, location: target.path, targetKey: target.key, campaignTicketId: undefined, frequency: 'ALL', controlEquipmentIds: undefined}, records).some(s => s.due)
+    return [target.key, {last, draft, due}] as const
+  })), [targets, records, book, entry])
+  const rows = visible.filter(target => !onlyPending || states.get(target.key)?.due)
   if (disabled) return <><p className="text-sm"><strong>{book.assetLabel}</strong><br />{entry.asset}</p><p className="text-sm"><strong>Ubicación</strong><br />{entry.location || '—'}</p></>
   return <div className="grid grid-cols-2 gap-2 sm:col-span-2 xl:col-span-3">
     {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error} <button type="button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></p>}
@@ -41,6 +51,11 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect }: Pr
       {visible.map(row => <option key={row.key} value={row.key}>{row.label} · {row.path}</option>)}
     </select></label>
     {!loading && !error && !targets.length && <p className="text-sm sm:col-span-2">Completa el catálogo para registrar esta revisión.</p>}
+    {!loading && !error && <section className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold">Equipos y ubicaciones de este libro ({targets.length})</h3><label className="text-xs"><input type="checkbox" checked={onlyPending} onChange={e => setOnlyPending(e.target.checked)} /> Solo pendientes según frecuencia</label></div>
+      <p className="mt-1 text-xs text-slate-600">Selecciona una fila para abrir su ficha. El estado se calcula con las revisiones finalizadas del libro, no con el estado operativo del equipo.</p>
+      <div className="mt-2 max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="p-2">Código / equipo</th><th className="p-2">Ubicación</th><th className="p-2">Registro</th></tr></thead><tbody>{rows.map(target => { const state = states.get(target.key); return <tr className="border-t bg-white" key={target.key}><td className="p-2"><button type="button" className="text-left font-semibold text-sky-800 underline" onClick={() => onSelect(target)}>{target.label}</button></td><td className="p-2">{target.path}</td><td className="p-2">{state?.due ? 'Pendiente' : 'Registrado'}{state?.draft ? ' · Borrador' : ''}{state?.last ? ' · ' + state.last.date : ''}</td></tr> })}</tbody></table>{!rows.length && <p className="p-3 text-xs">No hay equipos que coincidan con los filtros.</p>}</div>
+    </section>}
     <div className="flex flex-wrap gap-4 text-xs text-sky-800 sm:col-span-2"><Link to="/maintenance/structure">Gestionar ubicaciones</Link><Link to="/apparatusregistry">Gestionar activos</Link>{['extintores', 'bie'].includes(book.id) && <Link to={'/registros-tecnicos/catalogo/' + book.id}>Actualizar listado de unidades</Link>}</div>
   </div>
 }
