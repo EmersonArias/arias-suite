@@ -30,7 +30,7 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect, reco
   const floors = [...new Set(targets.map(row => row.floor))]
   const zones = [...new Set(targets.filter(row => !floor || row.floor === floor).map(row => row.path))]
   const visible = targets.filter(row => (!floor || row.floor === floor) && (!zone || row.path === zone) &&
-    (row.label + ' ' + row.path).toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es')))
+    (row.label + ' ' + row.path + ' ' + (row.code || '')).toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es')))
   const states = useMemo(() => new Map(targets.map(target => {
     const matches = records.filter(r => r.targetKey === target.key)
     const last = matches.filter(r => r.status === 'FINAL').sort((a,b) => b.date.localeCompare(a.date))[0]
@@ -48,13 +48,13 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect, reco
     <label className="text-xs font-semibold text-slate-600">{book.assetLabel} *<select className={input} value={entry.targetKey || ''} disabled={loading || !!error} onChange={e => { const target = targets.find(row => row.key === e.target.value); if (target) onSelect(target) }}>
       <option value="">{loading ? 'Cargando catálogo…' : 'Seleccionar…'}</option>
       {entry.targetKey && !visible.some(row => row.key === entry.targetKey) && <option value={entry.targetKey}>{entry.asset} · selección actual</option>}
-      {visible.map(row => <option key={row.key} value={row.key}>{row.label} · {row.path}</option>)}
+      {visible.map(row => <option key={row.key} value={row.key}>{row.code && !row.label.startsWith(row.code) ? row.code + ' · ' : ''}{row.label} · {row.path}</option>)}
     </select></label>
     {!loading && !error && !targets.length && <p className="text-sm sm:col-span-2">Completa el catálogo para registrar esta revisión.</p>}
     {!loading && !error && <section className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold">Equipos y ubicaciones de este libro ({targets.length})</h3><label className="text-xs"><input type="checkbox" checked={onlyPending} onChange={e => setOnlyPending(e.target.checked)} /> Solo pendientes según frecuencia</label></div>
       <p className="mt-1 text-xs text-slate-600">Selecciona una fila para abrir su ficha. El estado se calcula con las revisiones finalizadas del libro, no con el estado operativo del equipo.</p>
-      <div className="mt-2 max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="p-2">Código / equipo</th><th className="p-2">Ubicación</th><th className="p-2">Registro</th></tr></thead><tbody>{rows.map(target => { const state = states.get(target.key); return <tr className="border-t bg-white" key={target.key}><td className="p-2"><button type="button" className="text-left font-semibold text-sky-800 underline" onClick={() => onSelect(target)}>{target.label}</button></td><td className="p-2">{target.path}</td><td className="p-2">{state?.due ? 'Pendiente' : 'Registrado'}{state?.draft ? ' · Borrador' : ''}{state?.last ? ' · ' + state.last.date : ''}</td></tr> })}</tbody></table>{!rows.length && <p className="p-3 text-xs">No hay equipos que coincidan con los filtros.</p>}</div>
+      <div className="mt-2 max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-100"><tr><th className="p-2">Código / equipo</th><th className="p-2">Ubicación</th><th className="p-2">Registro</th></tr></thead><tbody>{rows.map(target => { const state = states.get(target.key); return <tr className="border-t bg-white" key={target.key}><td className="p-2"><button type="button" className="text-left font-semibold text-sky-800 underline" onClick={() => onSelect(target)}>{target.label}</button>{target.code && !target.label.startsWith(target.code) && <span className="block text-slate-500">{target.code}</span>}</td><td className="p-2">{target.path}</td><td className="p-2">{state?.due ? 'Pendiente' : 'Registrado'}{state?.draft ? ' · Borrador' : ''}{state?.last ? ' · ' + state.last.date : ''}</td></tr> })}</tbody></table>{!rows.length && <p className="p-3 text-xs">No hay equipos que coincidan con los filtros.</p>}</div>
     </section>}
     <div className="flex flex-wrap gap-4 text-xs text-sky-800 sm:col-span-2"><Link to="/maintenance/structure">Gestionar ubicaciones</Link><Link to="/apparatusregistry">Gestionar activos</Link>{['extintores', 'bie'].includes(book.id) && <Link to={'/registros-tecnicos/catalogo/' + book.id}>Actualizar listado de unidades</Link>}</div>
   </div>
