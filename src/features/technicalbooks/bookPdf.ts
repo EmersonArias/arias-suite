@@ -5,7 +5,7 @@ import type { BookDefinition, BookEntry } from './types.ts'
 
 const printable = (value: string) => value.replaceAll('√', 'Comprobación').replaceAll('ᵒ', '°')
 
-export async function buildBookPdf(book: BookDefinition, entries: BookEntry[], hotel: string, demo = true) {
+export async function buildBookPdf(book: BookDefinition, entries: BookEntry[], hotel: string, demo = true, unsaved = false) {
   if (!entries.length) throw new Error('No hay registros para exportar.') 
   const { jsPDF, autoTable } = await loadPdfLibraries()
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
@@ -18,7 +18,7 @@ export async function buildBookPdf(book: BookDefinition, entries: BookEntry[], h
       styles: { fontSize: 9, overflow: 'linebreak', cellPadding: 2 },
       body: [
         ...(entry.pamTicketNumber ? [['Ticket PAM', entry.pamTicketNumber, 'Plan', entry.pamPlanId || '']] : []),
-        ['Hotel', hotel, 'Estado', entry.status === 'FINAL' ? 'Finalizado' : 'Borrador'],
+        ['Hotel', hotel, 'Estado', unsaved ? 'Vista previa sin guardar' : entry.status === 'FINAL' ? 'Finalizado' : 'Borrador'],
         [book.assetLabel, entry.asset, 'Fecha / hora', `${entry.date} ${entry.time}`],
         ['Ubicación', entry.location || 'Sin indicar', 'Técnico', entry.technician],
         ['Campaña / revisión', entry.campaign || 'Sin indicar', 'Controles', frequencyLabels[entry.frequency] ?? entry.frequency],
@@ -62,9 +62,9 @@ export async function buildBookPdf(book: BookDefinition, entries: BookEntry[], h
     pdf.setTextColor(15, 80, 115); pdf.setFontSize(12)
     pdf.text(`${book.code} · ${book.title}`, 14, 15, { maxWidth: 181 })
     pdf.setTextColor(146, 64, 14); pdf.setFontSize(8)
-    pdf.text(demo ? 'DOCUMENTO DE PRUEBA · SIN VALIDEZ COMO REGISTRO REAL' : 'REGISTRO TÉCNICO · HISTORIAL DEL HOTEL', 14, 23)
+    pdf.text(demo ? 'DOCUMENTO DE PRUEBA · SIN VALIDEZ COMO REGISTRO REAL' : unsaved ? 'VISTA PREVIA SIN GUARDAR · NO ACREDITA UNA REVISIÓN' : 'REGISTRO TÉCNICO · HISTORIAL DEL HOTEL', 14, 23)
     pdf.setTextColor(90); pdf.setFontSize(8)
-    pdf.text(`Arias Suite · ${page} / ${total} · ${demo ? 'Documento de prueba' : 'Registro conservado en Arias Suite'}`, 14, 286)
+    pdf.text(`Arias Suite · ${page} / ${total} · ${demo ? 'Documento de prueba' : unsaved ? 'Vista previa no guardada' : 'Registro conservado en Arias Suite'}`, 14, 286)
   }
   return pdf
 }
