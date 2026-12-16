@@ -4,7 +4,7 @@ import { CalendarDays, FileText, RefreshCw, ChevronRight } from 'lucide-react'
 import BrandLogo from '../../../shared/components/branding/BrandLogo'
 import { BackButton, HomeButton } from '../../../shared/components/navigation/NavigationButtons'
 import { useHotelDay } from '../../../shared/maintenance/useHotelDay'
-import { hotelDay } from '../../../shared/maintenance/preventiveSchedule'
+import { pamCycle } from '../../../shared/maintenance/pamRecurrence'
 import { loadPdfLibraries } from '../../../shared/components/reports/loadPdfLibraries'
 import { previewPdf } from '../../../shared/components/reports/pdfPreview'
 import { bookDefinitions } from '../../technicalbooks/bookDefinitions'
@@ -24,7 +24,6 @@ const frequencies = ['Diario','Semanal','Quincenal','Mensual','Bimensual','Trime
 const actionLabels: Record<string,string> = { F:'Ficha de revisión', EXT:'Mantenimiento externo', RG:'Revisión general', L:'Limpieza', LF:'Limpieza de filtros', E:'Engrase', CP:'Control de presiones', DE:'Dosificación de enzimas' }
 const fieldClass = 'mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900'
 const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40'
-const validResults = new Set(['COMPLETED','COMPLETED_WITH_ISSUES','NOT_CONFORM'])
 const dateText = (date: string | null | undefined) => date ? date.slice(0,10).split('-').reverse().join('/') : '—'
 const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es')
 const cleanName = (s: string | null | undefined) => (s||'Sin denominación').replace(/^_+/, '').replace(/^R-SSTT-\d+-\d+\s*/i, '').trim()
@@ -49,12 +48,7 @@ function periodDetail(p: Plan) {
   return p.periodicity_value && unit ? 'Cada '+p.periodicity_value+' '+unit : 'Sin definir'
 }
 function bookHref(id: string) { return id==='pool'?'/pools':id==='spa'?'/spa':'/registros-tecnicos/libros/'+encodeURIComponent(id) }
-function status(p: Plan, today: string, last?: Execution) {
-  if(last?.executed_at && hotelDay(new Date(last.executed_at))===today) return last.result==='COMPLETED'?'Realizada hoy':last.result==='COMPLETED_WITH_ISSUES'?'Con incidencias hoy':'No conforme hoy'
-  if(frequency(p)==='Diario') return 'Sin registro PAM hoy'
-  if(!p.next_due_date) return 'Sin fecha programada'
-  return p.next_due_date<today?'Vencida':p.next_due_date===today?'Toca hoy':'Programada'
-}
+function cycleDate(value:string|null|undefined){if(!value)return '—';return value.length===7?(monthLabels[Number(value.slice(5))-1]||'—')+' '+value.slice(0,4):dateText(value)}
 function badge(s:string) { return s==='Vencida'||s==='No conforme hoy'?'bg-rose-100 text-rose-800':s==='Toca hoy'||s==='Con incidencias hoy'?'bg-amber-100 text-amber-900':s==='Realizada hoy'?'bg-emerald-100 text-emerald-800':s==='Programada'?'bg-sky-100 text-sky-800':'bg-slate-100 text-slate-700' }
 function indexBy<T>(rows:T[], key:(r:T)=>string) { const map=new Map<string,T[]>(); for(const row of rows){const k=key(row);const a=map.get(k)||[];a.push(row);map.set(k,a)}return map }
 export class PamErrorBoundary extends Component<{ children: ReactNode }, { message: string; attempt: number }> {
@@ -83,7 +77,7 @@ function controlsFor(period:string){
   if(period==='Diario')controls.push({book:poolBook,title:'Piscina exterior',fields:poolBook.fields.filter(f=>f.section==='Control diario'),href:bookHref('pool')+'?returnPam=Diario'},{book:spaBook,title:'SPA',fields:spaBook.fields.filter(f=>f.section==='Control diario'),href:bookHref('spa')+'?returnPam=Diario'})
   return controls
 }
-type GridRow={id:string;code:string;name:string;work:string;location:string;responsible:string;state:string;href:string|null;action:string;period:string;next:string|null;months:number[]}
+type GridRow={id:string;code:string;name:string;work:string;location:string;responsible:string;state:string;href:string|null;action:string;period:string;next:string|null;months:number[];cycleWindow?:string;cycleNote?:string;precision?:'day'|'month'|'none'}
 export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,preview=false}:DashboardProps){
  const navigate=useNavigate(),today=useHotelDay()
  const [counts,setCounts]=useState<PamCount[]>([]),[countsLoading,setCountsLoading]=useState(true),[countError,setCountError]=useState('')
@@ -110,6 +104,7 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
    if(!freq||loadedFreq!==freq)return []
    const assets=new Map(data.assets.map(a=>[a.id,a])), providers=new Map(data.providers.map(p=>[p.id,p]))
    const jobs=indexBy(data.jobs.filter(j=>j.plan_year===Number(today.slice(0,4))),j=>j.maintenance_plan_id),links=indexBy(data.links,l=>l.maintenance_plan_id),bindings=indexBy(data.bindings,b=>b.plan_id),executions=indexBy(data.executions,e=>e.maintenance_plan_id)
+   const allJobs=indexBy(data.jobs,j=>j.maintenance_plan_id)
    const result:GridRow[]=data.plans.filter(p=>frequency(p)===freq).map(p=>{
      const a=assets.get(p.apparatus_registry_id||''),provider=providers.get(p.provider_id||'')
      const external=p.maintenance_type==='EXTERNAL', listed=a?.maintenance?.trim()||''
@@ -119,11 +114,11 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
      const sourceRow=Number(p.code.match(/-R(\d+)-/)?.[1]||0)
      const sourceName=({6:'Preventivo diario/semanal',7:'Piscina exterior · R-SSTT-01-03',8:'SPA · R-SSTT-01-03'} as Record<number,string>)[sourceRow]||cleanName(p.name)
      const actions=sourceCodes.map(k=>actionLabels[k]||k).join(' · ')||'Revisión'
-     const last=(executions.get(p.id)||[]).filter(e=>e.executed_at&&validResults.has(e.result)).sort((a,b)=>(b.executed_at||'').localeCompare(a.executed_at||''))[0]
+     const cycle=pamCycle(p,allJobs.get(p.id)||[],executions.get(p.id)||[],today)
      const book=books.length===1?books[0]:null
      const detail=a?'/maintenance/pam/'+encodeURIComponent(a.id)+'?planId='+encodeURIComponent(p.id):null
      const href=book?(bookHref(book)+(book==='pool'||book==='spa'?'?returnPam=Diario':'?asset='+encodeURIComponent(a?.id||'')+'&returnPam='+encodeURIComponent(freq))):detail
-     return {id:p.id,code:a?.code||p.code,name:a?.name||cleanName(p.name),work:sourceName+' · '+actions,location:[a?.plant,a?.location].filter(Boolean).join(' · ')||'—',responsible:company,state:status(p,today,last),href,action:book?'Abrir ficha':sourceCodes.includes('F')?'Consultar plan':'Registrar actuación',period:periodDetail(p),next:p.next_due_date,months:[...new Set((jobs.get(p.id)||[]).map(j=>j.month_number))].sort((a,b)=>a-b)}
+     return {id:p.id,code:a?.code||p.code,name:a?.name||cleanName(p.name),work:sourceName+' · '+actions,location:[a?.plant,a?.location].filter(Boolean).join(' · ')||'—',responsible:company,state:cycle.state,href,action:book?'Abrir ficha':sourceCodes.includes('F')?'Consultar plan':'Registrar actuación',period:periodDetail(p),next:cycle.next,cycleWindow:cycle.window,cycleNote:cycle.note,precision:cycle.precision,months:[...new Set((jobs.get(p.id)||[]).map(j=>j.month_number))].sort((a,b)=>a-b)}
    })
    return result.sort((a,b)=>a.code.localeCompare(b.code,'es',{numeric:true})||a.name.localeCompare(b.name,'es'))
  },[data,freq,loadedFreq,today])
@@ -141,7 +136,7 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
    setExporting(true)
    try{const {jsPDF,autoTable}=await loadPdfLibraries();const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'})
      doc.setFontSize(15);doc.text('R-SSTT-01-01 · PAM · '+periodLabels[freq],12,14);doc.setFontSize(9);doc.text((hotel?.name||'')+' · '+dateText(today)+' · '+(filtered.length+filteredBookRows.length+filteredWaterRows.length)+' registros de consulta',12,21)
-     autoTable(doc,{startY:27,margin:{left:10,right:10,bottom:13},theme:'grid',styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[23,62,89]},head:[['Código','Equipo / control','Actuación','Periodicidad','Meses previstos','Ubicación','Responsable','Estado']],body:[...filtered,...filteredWaterRows,...filteredBookRows].map(r=>[r.code,r.name,r.work,intervalText(r.period),plannedMonths(r.period,r.months)||'—',r.location,r.responsible,r.state])})
+     autoTable(doc,{startY:27,margin:{left:10,right:10,bottom:13},theme:'grid',styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[23,62,89]},head:[['Código','Equipo / control','Actuación','Periodicidad','Meses previstos','Ubicación','Responsable','Periodo / fecha','Siguiente previsto','Estado']],body:[...filtered,...filteredWaterRows,...filteredBookRows].map(r=>[r.code,r.name,r.work,intervalText(r.period),plannedMonths(r.period,r.months)||'—',r.location,r.responsible,cycleDate(r.cycleWindow),cycleDate(r.next),r.state])})
      const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.text('Arias Suite · Consulta del plan, no acredita ejecución · '+i+'/'+n,12,202)}previewPdf(doc,'PAM-'+freq+'-'+today+'.pdf')
    }catch(e){setError(e instanceof Error?e.message:'No se pudo generar el PDF.')}finally{setExporting(false)}
  }
@@ -156,7 +151,7 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
      <header className="flex flex-wrap items-center justify-between gap-2 border-b p-3"><div><h2 className="text-base font-bold">Revisiones {periodLabels[freq].toLowerCase()}</h2><p className="text-xs text-slate-500">{loadedFreq===freq?filtered.length+' planes · '+filteredBookRows.length+' campos de libros técnicos'+(freq==='Diario'?' · 4 muestras de agua/día':''):''}</p></div><div className="flex flex-wrap gap-2"><input aria-label="Buscar en listado" className={fieldClass+' mt-0 max-w-48'} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar código o equipo"/><button className={btn} disabled={loading||exporting||(!filtered.length&&!filteredBookRows.length&&!filteredWaterRows.length)} onClick={()=>void exportPdf()}><FileText size={16}/>PDF</button><button className={btn} disabled={loading} onClick={()=>setAttempt(a=>a+1)}><RefreshCw size={16}/>Actualizar</button></div></header>
      {error&&<p role="alert" className="p-3 text-sm text-red-700">{error}</p>}
      {loading||loadedFreq!==freq&&!error?<p role="status" className="p-4 text-sm text-slate-500">Cargando esta periodicidad…</p>:!filtered.length?<p className="p-4 text-sm text-slate-600">No hay planes registrados con estos filtros. Consulta los libros técnicos si corresponde.</p>:<>
-      <div className="overflow-auto max-h-[60vh]"><table className="w-full min-w-[950px] text-left text-sm"><thead className="sticky top-0 bg-slate-100 text-xs text-slate-700"><tr>{['Código','Equipo / control','Actuación','Periodicidad','Ubicación','Estado','Acción'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{visible.map((r,i)=><tr key={r.id} onClick={()=>setSelected(r.id)} onDoubleClick={()=>{if(r.href)navigate(r.href)}} className={'cursor-pointer border-t '+(activeRow?.id===r.id?'bg-sky-50':'bg-white hover:bg-slate-50')}><td className="p-2"><button ref={i===0?firstRow:undefined} type="button" className="font-semibold text-sky-800 underline" onClick={()=>setSelected(r.id)} onKeyDown={e=>{if(e.key==='Enter'&&r.href)navigate(r.href)}}>{r.code}</button></td><td className="p-2 font-semibold">{r.name}</td><td className="p-2">{r.work}</td><td className="p-2"><span className="font-semibold">{intervalText(r.period)}</span>{plannedMonths(r.period,r.months)&&<span className="block text-xs text-slate-500">{plannedMonths(r.period,r.months)}</span>}</td><td className="p-2">{r.location}</td><td className="p-2"><span className={'rounded px-2 py-1 text-xs '+badge(r.state)}>{r.state}</span></td><td className="p-2">{r.href?<Link className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-sky-800" to={r.href}>{r.action}<ChevronRight size={14}/></Link>:'Sin ficha vinculada'}</td></tr>)}</tbody></table></div>
+      <div className="overflow-auto max-h-[60vh]"><table className="w-full min-w-[950px] text-left text-sm"><thead className="sticky top-0 bg-slate-100 text-xs text-slate-700"><tr>{['Código','Equipo / control','Actuación','Periodicidad','Ubicación','Estado','Acción'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{visible.map((r,i)=><tr key={r.id} onClick={()=>setSelected(r.id)} onDoubleClick={()=>{if(r.href)navigate(r.href)}} className={'cursor-pointer border-t '+(activeRow?.id===r.id?'bg-sky-50':'bg-white hover:bg-slate-50')}><td className="p-2"><button ref={i===0?firstRow:undefined} type="button" className="font-semibold text-sky-800 underline" onClick={()=>setSelected(r.id)} onKeyDown={e=>{if(e.key==='Enter'&&r.href)navigate(r.href)}}>{r.code}</button></td><td className="p-2 font-semibold">{r.name}</td><td className="p-2">{r.work}</td><td className="p-2"><span className="font-semibold">{intervalText(r.period)}</span>{plannedMonths(r.period,r.months)&&<span className="block text-xs text-slate-500">{plannedMonths(r.period,r.months)}</span>}</td><td className="p-2">{r.location}</td><td className="p-2"><span className={'rounded px-2 py-1 text-xs '+badge(r.state)}>{r.state}</span>{r.cycleWindow&&<span className="mt-1 block text-xs text-slate-600">{r.precision==='month'?'Periodo: ':'Fecha: '}{cycleDate(r.cycleWindow)}</span>}{r.next&&r.next!==r.cycleWindow&&<span className="block text-xs text-slate-600">Siguiente previsto: {cycleDate(r.next)}</span>}{r.cycleNote&&<details className="mt-1 max-w-48 text-xs text-slate-500"><summary>Detalle</summary>{r.cycleNote}</details>}</td><td className="p-2">{r.href?<Link className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-sky-800" to={r.href}>{r.action}<ChevronRight size={14}/></Link>:'Sin ficha vinculada'}</td></tr>)}</tbody></table></div>
       {pages>1&&<div className="flex items-center justify-between border-t p-2 text-xs"><span>Página {page} de {pages}</span><div className="flex gap-2"><button className={btn} disabled={page<=1} onClick={()=>{setPage(p=>p-1);setSelected('')}}>Anterior</button><button className={btn} disabled={page>=pages} onClick={()=>{setPage(p=>p+1);setSelected('')}}>Siguiente</button></div></div>}
       <footer className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t bg-white p-3 shadow-sm"><div className="text-xs text-slate-500">Seleccionado: <strong className="text-slate-900">{activeRow?.code} · {activeRow?.name}</strong></div>{activeRow?.href&&<Link className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-bold text-white" to={activeRow.href}>{activeRow.action==='Consultar plan'?'Consultar plan':'Realizar revisión'}</Link>}</footer>
      </>}
