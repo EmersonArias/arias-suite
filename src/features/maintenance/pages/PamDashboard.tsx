@@ -8,6 +8,7 @@ import { hotelDay } from '../../../shared/maintenance/preventiveSchedule'
 import { loadPdfLibraries } from '../../../shared/components/reports/loadPdfLibraries'
 import { previewPdf } from '../../../shared/components/reports/pdfPreview'
 import { bookDefinitions } from '../../technicalbooks/bookDefinitions'
+import { waterBook } from '../../waterquality/waterBooks'
 
 export type Plan = { id: string; apparatus_registry_id: string | null; code: string; name: string; maintenance_type: string; external_company: string | null; provider_id: string | null; periodicity_value: number | null; periodicity_unit: string | null; next_due_date: string | null; start_date: string | null; booking_required: boolean; schedule_notes: string | null }
 export type Asset = { id: string; source_id: number | null; code: string; name: string; plant: string | null; location: string | null; maintenance: string | null }
@@ -70,6 +71,12 @@ export type PamCount = {frequency:string; count:number}
 type DashboardProps = { hotel: {id:string;name:string}|null; loadDataset:(hotelId:string,frequency?:string)=>Promise<Dataset>; loadCounts?:(hotelId:string)=>Promise<PamCount[]>; embedded?:boolean; preview?:boolean }
 const periodLabels:Record<string,string>={Diario:'Diarias',Semanal:'Semanales',Quincenal:'Quincenales',Mensual:'Mensuales',Bimensual:'Bimestrales',Trimestral:'Trimestrales',Semestral:'Semestrales',Anual:'Anuales','Según necesidad':'Según necesidad','Otra / sin definir':'Sin clasificar'}
 const controlFreq:Record<string,string>={Diario:'D',Semanal:'S',Mensual:'M','Según necesidad':'V'}
+const poolBook=waterBook('pool'),spaBook=waterBook('spa')
+function controlsFor(period:string){
+  const controls=bookDefinitions.map(book=>({book,title:book.title,fields:book.fields.filter(f=>f.frequency&&f.frequency===controlFreq[period]),href:bookHref(book.id)+'?frequency='+encodeURIComponent(controlFreq[period]||'ALL')+'&returnPam='+encodeURIComponent(period)})).filter(b=>b.fields.length>0)
+  if(period==='Diario')controls.push({book:poolBook,title:'Piscina exterior',fields:poolBook.fields.filter(f=>f.section==='Control diario'),href:bookHref('pool')},{book:spaBook,title:'Piscina SPA',fields:spaBook.fields.filter(f=>f.section==='Control diario'),href:bookHref('spa')})
+  return controls
+}
 type GridRow={id:string;code:string;name:string;work:string;location:string;responsible:string;state:string;href:string|null;action:string;period:string;next:string|null;months:number[]}
 export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,preview=false}:DashboardProps){
  const navigate=useNavigate(),today=useHotelDay()
@@ -78,7 +85,7 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
  const [selected,setSelected]=useState(''),[search,setSearch]=useState(''),[page,setPage]=useState(1),[exporting,setExporting]=useState(false)
  const gridRef=useRef<HTMLElement|null>(null),firstRow=useRef<HTMLButtonElement|null>(null)
  const pageSize=30
- const controlCounts=useMemo(()=>Object.fromEntries(frequencies.map(p=>[p,bookDefinitions.reduce((n,b)=>n+b.fields.filter(f=>f.frequency&&f.frequency===controlFreq[p]).length,0)])),[])
+ const controlCounts=useMemo(()=>Object.fromEntries(frequencies.map(p=>[p,controlsFor(p).reduce((n,b)=>n+b.fields.length,0)])),[])
  useEffect(()=>{
    let active=true;setCountsLoading(true);setCountError('');setCounts([])
    if(!hotel?.id){setCountsLoading(false);return}
@@ -112,11 +119,11 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
      const href=book?(bookHref(book)+(book==='pool'||book==='spa'?'':'?asset='+encodeURIComponent(a?.id||'')+'&returnPam='+encodeURIComponent(freq))):detail
      return {id:p.id,code:a?.code||p.code,name:a?.name||cleanName(p.name),work:sourceName+' · '+actions,location:[a?.plant,a?.location].filter(Boolean).join(' · ')||'—',responsible:company,state:sourceRow===6?'Frecuencia por verificar':status(p,today,last),href,action:book?'Abrir ficha':sourceCodes.includes('F')?'Consultar plan':'Registrar actuación',period:periodDetail(p),next:p.next_due_date,months:[...new Set((jobs.get(p.id)||[]).map(j=>j.month_number))].sort((a,b)=>a-b)}
    })
-   for(const b of bookDefinitions){for(const field of b.fields.filter(f=>f.frequency&&f.frequency===controlFreq[freq])){
-     result.push({id:'control:'+b.id+':'+field.id,code:b.code,name:field.label,work:b.title,location:'Según ficha',responsible:'SSTT',state:'Consultar historial',href:bookHref(b.id)+'?frequency='+encodeURIComponent(field.frequency||'ALL')+'&returnPam='+encodeURIComponent(freq),action:'Abrir ficha',period:freq,next:null,months:[]})
-   }}
    return result.sort((a,b)=>a.code.localeCompare(b.code,'es',{numeric:true})||a.name.localeCompare(b.name,'es'))
  },[data,freq,loadedFreq,today])
+ const bookGroups=useMemo(()=>controlsFor(freq),[freq])
+ const bookRows=useMemo<GridRow[]>(()=>bookGroups.flatMap(({book,title,fields,href})=>fields.map(field=>({id:'control:'+book.id+':'+field.id,code:book.code,name:field.label,work:title,location:'Según ficha',responsible:'SSTT',state:'Consultar historial',href,action:'Abrir ficha',period:freq,next:null,months:[]}))),[bookGroups,freq])
+ const filteredBookRows=bookRows.filter(r=>normalize([r.code,r.name,r.work].join(' ')).includes(normalize(search.trim())))
  const filtered=useMemo(()=>rows.filter(r=>normalize([r.code,r.name,r.work,r.location,r.responsible].join(' ')).includes(normalize(search.trim()))),[rows,search])
  const visible=filtered.slice((page-1)*pageSize,page*pageSize),activeRow=visible.find(r=>r.id===selected)||visible[0],pages=Math.max(1,Math.ceil(filtered.length/pageSize))
  useEffect(()=>{setPage(1);setSelected('')},[freq,search,attempt])
@@ -125,8 +132,8 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
  async function exportPdf(){
    setExporting(true)
    try{const {jsPDF,autoTable}=await loadPdfLibraries();const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'})
-     doc.setFontSize(15);doc.text('R-SSTT-01-01 · PAM · '+periodLabels[freq],12,14);doc.setFontSize(9);doc.text((hotel?.name||'')+' · '+dateText(today)+' · '+filtered.length+' registros de consulta',12,21)
-     autoTable(doc,{startY:27,margin:{left:10,right:10,bottom:13},theme:'grid',styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[23,62,89]},head:[['Código','Equipo / control','Actuación','Ubicación','Responsable','Estado']],body:filtered.map(r=>[r.code,r.name,r.work,r.location,r.responsible,r.state])})
+     doc.setFontSize(15);doc.text('R-SSTT-01-01 · PAM · '+periodLabels[freq],12,14);doc.setFontSize(9);doc.text((hotel?.name||'')+' · '+dateText(today)+' · '+(filtered.length+filteredBookRows.length)+' registros de consulta',12,21)
+     autoTable(doc,{startY:27,margin:{left:10,right:10,bottom:13},theme:'grid',styles:{fontSize:8,cellPadding:2},headStyles:{fillColor:[23,62,89]},head:[['Código','Equipo / control','Actuación','Ubicación','Responsable','Estado']],body:[...filtered,...filteredBookRows].map(r=>[r.code,r.name,r.work,r.location,r.responsible,r.state])})
      const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.text('Arias Suite · Consulta del plan, no acredita ejecución · '+i+'/'+n,12,202)}previewPdf(doc,'PAM-'+freq+'-'+today+'.pdf')
    }catch(e){setError(e instanceof Error?e.message:'No se pudo generar el PDF.')}finally{setExporting(false)}
  }
@@ -138,14 +145,15 @@ export function PamDashboard({hotel,loadDataset,loadCounts,embedded=false,previe
    </section>
    {countError&&<p role="alert" className="mt-2 text-sm text-red-700">{countError} <button className="underline" onClick={()=>setAttempt(a=>a+1)}>Reintentar</button></p>}
    {freq&&<section ref={gridRef} className="mt-4 scroll-mt-3 rounded-xl border bg-white shadow-sm">
-     <header className="flex flex-wrap items-center justify-between gap-2 border-b p-3"><div><h2 className="text-base font-bold">Revisiones {periodLabels[freq].toLowerCase()}</h2><p className="text-xs text-slate-500">{loadedFreq===freq?filtered.length+' registros · planes y controles diferenciados':''}</p></div><div className="flex flex-wrap gap-2"><input aria-label="Buscar en listado" className={fieldClass+' mt-0 max-w-48'} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar código o equipo"/><button className={btn} disabled={loading||exporting||!filtered.length} onClick={()=>void exportPdf()}><FileText size={16}/>PDF</button><button className={btn} disabled={loading} onClick={()=>setAttempt(a=>a+1)}><RefreshCw size={16}/>Actualizar</button></div></header>
+     <header className="flex flex-wrap items-center justify-between gap-2 border-b p-3"><div><h2 className="text-base font-bold">Revisiones {periodLabels[freq].toLowerCase()}</h2><p className="text-xs text-slate-500">{loadedFreq===freq?filtered.length+' planes · '+filteredBookRows.length+' campos de libros técnicos':''}</p></div><div className="flex flex-wrap gap-2"><input aria-label="Buscar en listado" className={fieldClass+' mt-0 max-w-48'} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar código o equipo"/><button className={btn} disabled={loading||exporting||(!filtered.length&&!filteredBookRows.length)} onClick={()=>void exportPdf()}><FileText size={16}/>PDF</button><button className={btn} disabled={loading} onClick={()=>setAttempt(a=>a+1)}><RefreshCw size={16}/>Actualizar</button></div></header>
      {error&&<p role="alert" className="p-3 text-sm text-red-700">{error}</p>}
-     {loading||loadedFreq!==freq&&!error?<p role="status" className="p-4 text-sm text-slate-500">Cargando esta periodicidad…</p>:!filtered.length?<p className="p-4 text-sm text-slate-600">No hay registros confirmados con estos filtros. Las frecuencias no documentadas deben verificarse.</p>:<>
+     {loading||loadedFreq!==freq&&!error?<p role="status" className="p-4 text-sm text-slate-500">Cargando esta periodicidad…</p>:!filtered.length?<p className="p-4 text-sm text-slate-600">No hay planes registrados con estos filtros. Consulta los libros técnicos si corresponde.</p>:<>
       <div className="overflow-auto max-h-[60vh]"><table className="w-full min-w-[790px] text-left text-sm"><thead className="sticky top-0 bg-slate-100 text-xs text-slate-700"><tr>{['Código','Equipo / control','Actuación','Ubicación','Estado','Acción'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{visible.map((r,i)=><tr key={r.id} onClick={()=>setSelected(r.id)} onDoubleClick={()=>{if(r.href)navigate(r.href)}} className={'cursor-pointer border-t '+(activeRow?.id===r.id?'bg-sky-50':'bg-white hover:bg-slate-50')}><td className="p-2"><button ref={i===0?firstRow:undefined} type="button" className="font-semibold text-sky-800 underline" onClick={()=>setSelected(r.id)} onKeyDown={e=>{if(e.key==='Enter'&&r.href)navigate(r.href)}}>{r.code}</button></td><td className="p-2 font-semibold">{r.name}</td><td className="p-2">{r.work}</td><td className="p-2">{r.location}</td><td className="p-2"><span className={'rounded px-2 py-1 text-xs '+badge(r.state)}>{r.state}</span></td><td className="p-2">{r.href?<Link className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-sky-800" to={r.href}>{r.action}<ChevronRight size={14}/></Link>:'Sin ficha vinculada'}</td></tr>)}</tbody></table></div>
       {pages>1&&<div className="flex items-center justify-between border-t p-2 text-xs"><span>Página {page} de {pages}</span><div className="flex gap-2"><button className={btn} disabled={page<=1} onClick={()=>{setPage(p=>p-1);setSelected('')}}>Anterior</button><button className={btn} disabled={page>=pages} onClick={()=>{setPage(p=>p+1);setSelected('')}}>Siguiente</button></div></div>}
       <footer className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t bg-white p-3 shadow-sm"><div className="text-xs text-slate-500">Seleccionado: <strong className="text-slate-900">{activeRow?.code} · {activeRow?.name}</strong></div>{activeRow?.href&&<Link className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-bold text-white" to={activeRow.href}>{activeRow.action==='Consultar plan'?'Consultar plan':'Realizar revisión'}</Link>}</footer>
      </>}
    </section>}
+   {freq&&loadedFreq===freq&&!loading&&bookGroups.length>0&&<section aria-label="Controles de libros técnicos" className="mt-3 rounded-xl border bg-white p-3 shadow-sm"><h2 className="text-base font-bold">Controles de libros técnicos</h2><p className="mt-1 text-xs text-slate-500">Campos definidos por ficha; no equivalen a revisiones independientes.</p><div className="mt-2 space-y-2">{bookGroups.map(({book,title,fields,href})=>{const shown=fields.filter(field=>filteredBookRows.some(r=>r.id==='control:'+book.id+':'+field.id));if(!shown.length)return null;return <details key={book.id} className="rounded-lg border border-slate-200 bg-white"><summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold text-slate-800">{title} · {fields.length} controles <span className="ml-2 text-xs font-normal text-slate-500">{book.code}</span></summary><div className="border-t px-3 py-3"><ul className="grid gap-1 text-sm sm:grid-cols-2">{shown.map(field=><li key={field.id} className="flex items-center gap-2"><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-600"/>{field.label}{field.unit?' ('+field.unit+')':''}</li>)}</ul>{book.id==='spa'&&<p className="mt-2 text-xs text-slate-500">Cloro o bromo según el desinfectante utilizado. No se exigen ambos a la vez.</p>}<Link className="mt-3 inline-flex items-center gap-2 rounded-lg bg-sky-800 px-3 py-2 text-sm font-semibold text-white" to={href}>Abrir ficha completa <ChevronRight size={16}/></Link></div></details>})}</div></section>}
    <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500"><Link className="underline" to="/registros-tecnicos/libros/plan-anual?vista=origen">Matriz original</Link><Link className="underline" to="/registros-tecnicos">Libros técnicos</Link></div>
  </div></div>
 }
