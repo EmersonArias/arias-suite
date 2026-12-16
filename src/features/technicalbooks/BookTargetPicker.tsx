@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { BookDefinition, BookEntry } from './types'
 import { supabase } from '../../lib/supabase'
@@ -38,6 +38,14 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect, reco
     return () => { active = false }
   }, [entry.hotelId, attempt])
   const targets = useMemo(() => catalogTargets(catalog, book.id), [catalog, book.id])
+  const requestedUnit=useRef(false)
+  useEffect(()=>{
+    if(book.id!=='bombas'||requestedUnit.current||disabled||entry.targetKey||loading)return
+    const unit=new URLSearchParams(globalThis.location?.search||'').get('unit')
+    if(!unit)return
+    const target=targets.find(t=>t.unitId===unit)
+    if(target){requestedUnit.current=true;onSelect(target)}
+  },[book.id,targets,disabled,entry.targetKey,loading,onSelect])
   useEffect(() => {
     const room = new URLSearchParams(globalThis.location?.search || '').get('room')
     if (!room || entry.targetKey || disabled) return
