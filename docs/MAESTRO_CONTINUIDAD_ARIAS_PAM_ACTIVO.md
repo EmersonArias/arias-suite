@@ -1,4 +1,50 @@
 # MAESTRO DE CONTINUIDAD — ARIAS PAM (PROYECTO ACTIVO)
+
+## ESTADO VIGENTE Y REGLA PERMANENTE DE CONTINUIDAD — 16/12/2026
+
+**Esta sección prevalece sobre estados, ramas, fallos y tareas históricas contradictorias de este documento.** El producto activo es Arias Suite, repositorio `EmersonArias/arias-suite`, Supabase `eqxcuwrfestwqelnucmv`, Vercel `arias-suite` (equipo arias9). Verificar siempre el estado vivo antes de continuar. No confundir con otros proyectos ni modificar AFTERGEN.
+
+### Norma obligatoria aprobada por Emerson
+- Registrar en el maestro de continuidad todos los cambios, decisiones, incidencias, comprobaciones, pendientes y bloqueos de cada sesión. Actualizar también el maestro específico del módulo afectado.
+- Mantener una lista operativa única de pendientes vigentes, con identificador estable, prioridad, alcance, evidencia, estado y siguiente acción. No duplicar entradas. Estados: PENDIENTE, EN CURSO, IMPLEMENTADO SIN VALIDAR, VALIDADO, PUBLICADO, CERRADO, BLOQUEADO o SUSTITUIDO.
+- Una decisión aprobada se mantiene en seguimiento hasta quedar implementada y verificada. Si cambia, marcarla como SUSTITUIDA y enlazar la nueva decisión. No descartar silenciosamente.
+- Marcar los fallos corregidos como cerrados solo con evidencia pertinente y conservarlos como historial; no volver a tratarlos como pendientes salvo regresión comprobada. Distinguir compilación, prueba funcional, guardado real y producción; no confundirlos.
+- Al iniciar otro chat, leer primero AGENTS.md y la sección vigente de los maestros, comprobar GitHub/Vercel y continuar por el siguiente pendiente real. Al terminar cada bloque, actualizar el maestro en GitHub y verificar el commit. No usar la conversación como única fuente.
+- Mantener aprobación expresa de la versión candidata antes de publicar, no realizar pruebas de escritura en la base real, no contratar servicios ni generar costes adicionales, no modificar otros proyectos. Las instrucciones históricas de publicar directamente no sustituyen esta regla posterior.
+
+### Estado técnico confirmado hoy (16/12/2026)
+| Entorno | Rama / código verificado | Estado |
+|---|---|---|
+| Producción | fix/pam-tabs-20261216 / 6206e4dd5830d90822d451dce7dc672f00d0581f | READY, dominio arias-suite.vercel.app comprobado; dpl_EHjKmFgyFcRzB6BvQjXSikzrDXSQ |
+| Candidata PAM compacto | fix/pam-compact-grid-20261216 / e8b7df5c01ee6eb8f2c431ed06f1bdf48f246174 | READY; dpl_5qN73YhJJnEFwg9AiUDqFidKdHHF; no publicada |
+| Vista protegida de consulta | preview/pam-real / 3ad2f608a1b6e43a1461f34ddc688bd2b6b7560e | READY; dpl_aq13ZcoB8m9q5nbbF2oVyV7WiDSn; sin escrituras reales |
+| Candidata bombas individuales | fix/bombas-unidades-20261216 / 47584fe443732d77c53ac1cde999055ca050b872 | READY; dpl_6agG8ahe725mW799yfSfZNGiShHn; rama separada, no fusionar en bloque |
+
+Vista protegida: https://arias-suite-git-preview-pam-real-arias9.vercel.app/maintenance/pam . El entorno de consulta no valida guardado ni fichas editables reales. No promover la rama preview. La producción por pestañas fue autorizada y publicada; el rediseño compacto posterior requiere su propia aprobación. Los SHA indicados son de código compilado, no incluyen este commit documental.
+
+### Lista operativa vigente (prioridad)
+| ID | Estado | Pendiente / siguiente acción |
+|---|---|---|
+| PAM-01 | IMPLEMENTADO SIN VALIDAR | Tarjetas pequeñas por periodicidad, solo recuentos al entrar, grid bajo demanda, foco primer registro, acceso por doble clic/Enter/botón. Código compilado; validar visual y navegación con Emerson. Sustituye diseño anterior de tarjetas grandes y pestañas con grupos desplegables. |
+| PAM-02 | PENDIENTE | Conciliar Excel original y fichas con datos reales: 205 planes (27 diarios, 27 mensuales, 36 trimestrales, 80 semestrales, 35 anuales). 21 planes procedentes de preventivo diario/semanal no tienen frecuencia inequívoca. Legionella define 14 controles diarios, 5 semanales, 5 mensuales; no sumar como revisiones independientes. Verificar quincenales/bimestrales. |
+| PAM-03 | PENDIENTE | Recuperar revisiones generales de electrógeno (10 marcas marzo–diciembre en Excel; solo 4 planes externos anuales importados), resolver SAI sin marcas y revisar correspondencias de códigos, unidades y fichas. No inventar frecuencias ni fechas. |
+| PAM-04 | IMPLEMENTADO SIN VALIDAR | Enlaces del grid a fichas con filtro de activo/frecuencia cuando existe vínculo, identificación visible, botón inferior Guardar revisión completa. Verificar coincidencia exacta y guardado aislado, retorno al grid y estado después de guardar. Para vínculos ambiguos o inexistentes, no certificar revisión del equipo equivocado. |
+| PAM-05 | PENDIENTE | Individualización de bombas: 20 unidades propuestas en 8 grupos de cantidad conocida, código RA-padre-sufijo, código físico editable, fabricante, modelo, serie, Sauter, relación gemela. Confirmado primario ACS RA-0035 gemelas 1/2; no asignar parejas de otros grupos ni roles hidráulicos sin verificar. Grupos de cantidad desconocida editables. Migración propuesta no aplicada; validar en entorno aislado, integrar con candidata PAM y cierre del padre solo tras revisar todas las unidades. |
+| PAM-06 | PENDIENTE | Revisar periodicidades de las fichas y los 205 planes sin próxima fecha operativa (consulta anterior), diferenciar previsiones importadas de vencimientos reales y de ejecuciones. Conciliar registros de libro con estados del PAM sin duplicarlos. |
+| PAM-07 | PENDIENTE | Validar PDF resumido por periodicidad y conservar resumen/calendario anual accesible cuando corresponda. Previsualizar antes de imprimir/exportar. El nuevo grid tiene PDF de selección, no se ha verificado funcionalmente. |
+| PAM-08 | PENDIENTE | Tras validar y obtener aprobación expresa del rediseño compacto, publicar únicamente candidata correcta y verificar dominio. Después continuar siguiente módulo. |
+
+Detalle de discrepancias: `docs/propuestas/PAM_CONCILIACION_20261216.md`. Excel original de referencia con encabezado 2025: 34 grupos, 281 marcas; no equivalen a revisiones individuales de 2026.
+
+### Cerrados / historial, no repetir como pendientes
+- PAM-C01: causa de pantalla en blanco por scheduled_date nulo corregida (ordenación y presentación tolerantes a null), publicada dentro de 6206e4dd; compilación y dominio READY comprobados. No afirmar prueba visual posterior ni descartar regresión nueva.
+- PAM-C02: publicación de la versión anterior por pestañas completada, pero su diseño ha sido sustituido por decisión posterior de tarjetas pequeñas. No restaurarlo como diseño final.
+- Vercel acepta compilaciones y despliegues; consulta de cargos devolvió costs_not_found. Saldo exacto desconocido; no afirmar cuota agotada ni gasto cero facturado. Ningún servicio de pago contratado.
+- La identidad del repositorio activo y acceso de Vercel están comprobados en esta fecha; las referencias de octubre sobre renombrado pendiente o 403 no son el estado actual. No reabrir el renombrado ni repetir migraciones históricas.
+- En la sesión anterior se documentaron libros técnicos, cuadros BT (39 unidades), historial y PDF, limpieza autorizada de pruebas; no repetir eliminaciones ni migraciones ya ejecutadas. Mantener validación de revisiones reales pendiente donde no haya evidencia.
+
+---
+
 **Fecha de actualización:** 11/10/2026  
 **Propósito:** documento de traspaso para continuar el proyecto en un chat nuevo sin confundirlo con el Arias Suite original, actualmente parado.
 

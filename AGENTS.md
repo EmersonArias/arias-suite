@@ -26,3 +26,8 @@
 - No desactivar la proteccion de Vercel del proyecto. Si se necesita acceso sin contrasena, usar un enlace temporal compartible limitado exclusivamente a la muestra aislada. No incluir datos personales, datos reales del hotel, credenciales ni secretos en la muestra.
 - Tras aprobacion explicita, publicar exclusivamente el SHA de la rama candidata validada (no el SHA de la maqueta), verificar el dominio real y conservar un punto de rollback. Sin aprobacion, dejar produccion intacta.
 - Los cambios visuales de modulos siguientes se incorporan al entorno de pruebas con datos sinteticos. El entorno no equivale a una comprobacion de autenticacion, permisos ni integracion real con Supabase.
+
+## Maestro y seguimiento obligatorio (16/12/2026)
+- Leer y actualizar `docs/MAESTRO_CONTINUIDAD_ARIAS_SUITE.md` y, para PAM, `docs/MAESTRO_CONTINUIDAD_ARIAS_PAM_ACTIVO.md`. La sección de estado vigente prevalece sobre referencias históricas.
+- Registrar cada decisión, cambio, fallo, pendiente, comprobación y bloqueo en el maestro; conservar fallos cerrados solo como historial. Marcar los trabajos realizados con evidencia y no repetirlos salvo regresión.
+- Verificar commit y estado real de despliegue. Antes de finalizar el bloque, dejar documentado el siguiente paso. No declarar publicación ni pruebas funcionales sin confirmación. Mantener aprobación expresa y no tocar otros proyectos.
