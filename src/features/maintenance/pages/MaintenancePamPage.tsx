@@ -2,13 +2,15 @@ import { useHotelScope } from '../../../shared/context/HotelScopeContext'
 import { supabase } from '../../../lib/supabase'
 import { PamDashboard, PamErrorBoundary } from './PamDashboard'
 import type { Plan, Asset, Job, Execution, Binding, SourceLink, Provider, Dataset, PamCount } from './PamDashboard'
+import { hotelDay } from '../../../shared/maintenance/preventiveSchedule'
+import type { WaterSampleSummary } from '../../waterquality/waterBooks'
 
 type QueryPage<T> = { data: T[] | null; error: {message:string} | null }
 async function pages<T>(get:(from:number,to:number)=>PromiseLike<QueryPage<T>>) {
   const all:T[]=[]
   for(let offset=0;;offset+=500){const r=await get(offset,offset+499);if(r.error)throw new Error(r.error.message);const rows=r.data||[];all.push(...rows);if(rows.length<500)return all}
 }
-export async function load(hotelId:string,frequency='Diario'):Promise<Dataset> {
+export async function load(hotelId:string,frequency='Diario',today=hotelDay()):Promise<Dataset> {
   const criteria:Record<string,[string,number]>={'Diario':['DAY',1],'Semanal':['WEEK',1],'Quincenal':['WEEK',2],'Mensual':['MONTH',1],'Bimensual':['MONTH',2],'Trimestral':['MONTH',3],'Semestral':['MONTH',6],'Anual':['YEAR',1]}
   const period=criteria[frequency]
   const plans=await pages<Plan>((a,b)=>{
@@ -29,7 +31,8 @@ export async function load(hotelId:string,frequency='Diario'):Promise<Dataset> {
     collect<SourceLink>(ids,(part,a,b)=>supabase.from('pam_maintenance_plan_links').select('id,maintenance_plan_id,mark_code,plan_year').in('maintenance_plan_id',part).order('id').range(a,b)),
     collect<Provider>(providerIds,(part,a,b)=>supabase.from('providers').select('id,trade_name,legal_name').in('id',part).order('id').range(a,b))
   ])
-  return {plans:selected,assets,jobs,bindings,executions,links,providers}
+  const water=frequency==='Diario'||frequency==='ALL'?await pages<WaterSampleSummary>((a,b)=>supabase.from('technical_book_records').select('book_id,date:payload->>date,time:payload->>time,status:payload->>status').eq('hotel_id',hotelId).in('book_id',['pool','spa']).eq('payload->>date',today).order('id').range(a,b)).then(records=>({records,error:''})).catch((e:unknown)=>({records:[] as WaterSampleSummary[],error:e instanceof Error?e.message:'No se pudieron consultar las muestras'})):undefined
+  return {plans:selected,assets,jobs,bindings,executions,links,providers,water}
 }
 
 export async function loadCounts(hotelId:string):Promise<PamCount[]> {

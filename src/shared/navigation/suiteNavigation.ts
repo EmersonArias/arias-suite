@@ -30,7 +30,7 @@ export const suiteLinks: SuiteLink[] = [
   { id: 'history', label: 'Historial de correctivos', href: '/maintenance/tickets/history', description: 'Consulta incidencias finalizadas.', icon: records + 'daily.webp', area: 'maintenance' },
   { id: 'daily', label: 'Generador de reportes', href: '/maintenance/record', description: 'Historial, filtros, PDF e impresión por libro.', icon: records + 'daily.webp', area: 'records' },
   { id: 'pool', label: 'Piscina exterior', href: '/pools', description: 'Mediciones y controles de la piscina.', icon: records + 'pool.webp', area: 'records' },
-  { id: 'spa', label: 'Piscina SPA', href: '/spa', description: 'Mediciones y controles del SPA.', icon: records + 'spa.webp', area: 'records' },
+  { id: 'spa', label: 'SPA', href: '/spa', description: 'Mediciones y controles del SPA.', icon: records + 'spa.webp', area: 'records' },
   { id: 'structure', label: 'Estructura del hotel', href: '/maintenance/structure', description: 'Plantas, habitaciones y ubicaciones.', icon: icons + 'equipment.webp', area: 'equipment' },
   { id: 'schedule', label: 'Planificador horario', href: '/planificador-horario', description: 'Turnos, vacaciones y ausencias del equipo.', icon: icons + 'pam.webp', area: 'people' },
   { id: 'clock', label: 'Registro de jornada', href: '/registro-jornada', description: 'Consulta y gestión de los fichajes.', icon: icons + 'pending.webp', area: 'people' },

@@ -22,7 +22,7 @@ import { isDemoUser } from '../../../core/access/demoReadOnly'
 import { createEntry } from '../../technicalbooks/bookModel'
 import { loadBookRecords, saveBookRecord } from '../../technicalbooks/bookRepository'
 import type { BookEntry } from '../../technicalbooks/types'
-import { decodeSample, encodeSample, waterBook } from '../waterBooks'
+import { decodeSample, encodeSample, waterBook, waterShifts, waterShiftStatus, waterShiftForTime } from '../waterBooks'
 import type { Sample, WaterBookType } from '../waterBooks'
 import { hotelDay } from '../../../shared/maintenance/preventiveSchedule'
 
@@ -159,7 +159,8 @@ function WaterSamples({ type, hotelId, userId, hotelName }: { type: WaterBookTyp
   const navigate = useNavigate()
   const { alert: showAlert, confirm } = useSystemDialog()
   const isSpa = type === 'spa'
-  const title = isSpa ? 'Libro de SPA' : 'Libro de Piscina'
+  const title = isSpa ? 'SPA' : 'Piscina exterior'
+  const returnPam = new URLSearchParams(globalThis.location?.search || '').get('returnPam') === 'Diario'
 
   const [records, setRecords] = useState<BookEntry[]>([])
   const [form, setForm] = useState<Sample>(() => ({
@@ -281,7 +282,7 @@ function WaterSamples({ type, hotelId, userId, hotelName }: { type: WaterBookTyp
               </div>
             </div>
             <div className='book-action-row'>
-              <BackButton onBack={() => navigate('/registros-tecnicos')} />
+              <BackButton onBack={() => navigate(returnPam ? '/maintenance/pam?period=Diario' : '/registros-tecnicos')} />
               <HomeButton onHome={() => navigate('/')} />
               <div className='contents'>
                 <ActionButton icon={FileText} label={selected || !records.length ? 'PDF de la muestra' : 'PDF del historial'} disabled={(!records.length && !demo) || busy || loading} onClick={() => void exportPdf()} />
@@ -299,6 +300,7 @@ function WaterSamples({ type, hotelId, userId, hotelName }: { type: WaterBookTyp
         {loadError && <p role='alert'>{loadError} <button onClick={() => retry(n => n + 1)}>Reintentar</button></p>}
         {loading && <p role='status'>Cargando muestras…</p>}
         {demo && <p>PRUEBA · Solo lectura</p>}
+        <section className='mb-3 rounded-xl border bg-white p-3'><h2 className='text-sm font-bold'>Controles de hoy · 2 al día</h2><div className='mt-2 grid grid-cols-2 gap-2'>{waterShifts.map(shift=>{const info=waterShiftStatus(records.map(r=>({book_id:r.bookId,date:r.date,time:r.time,status:r.status})),type,hotelDay(),shift.id);return <div key={shift.id} className='rounded-lg border bg-slate-50 p-2'><strong className='block text-sm'>{shift.label}</strong><span className='text-xs text-slate-600'>{loading||loadError?'Sin confirmar':info.status+(info.time?' · '+info.time:'')}</span></div>})}</div><p className='mt-2 text-xs text-slate-500'>Cada muestra se registra con su fecha, hora y operario reales. Dos muestras del mismo turno no completan el otro.</p></section>
         {!history && <main className="space-y-2">
             <p className="text-xs text-slate-600">{selected ? [selected.date, selected.time, selected.technician].join(' · ') : 'Fecha, hora y operario se registran al guardar.'}</p>
             <PamTicketPicker hotelId={hotelId} bookId={book.id} ticketId={ticket} outcome={outcome} readOnly={!editing} onSelect={t => { setTicket(t?.ticket_id); setOutcome(undefined) }} onOutcome={setOutcome} />
@@ -395,7 +397,7 @@ function WaterSamples({ type, hotelId, userId, hotelName }: { type: WaterBookTyp
                   <button key={record.id} type='button' disabled={busy} onClick={() => handleSelect(record)} className={'w-full rounded-xl border p-3 text-left transition ' + (selectedId === record.id ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-white hover:bg-slate-50')}>
                     <div className='flex items-center justify-between gap-2'>
                       <span className='text-sm font-bold text-slate-800'>{record.date}</span>
-                      <span className='text-[11px] font-semibold text-slate-500'>{record.time}</span>
+                      <span className='text-[11px] font-semibold text-slate-500'>{record.time} · {waterShifts.find(s=>s.id===waterShiftForTime(record.time))?.label||'Turno sin confirmar'}</span>
                     </div>
                     <div className='mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500'>
                       <span>{record.technician || 'Sin técnico'}</span>
