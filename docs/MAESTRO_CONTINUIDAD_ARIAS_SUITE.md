@@ -33,6 +33,7 @@ Vista protegida: https://arias-suite-git-preview-pam-real-arias9.vercel.app/main
 | PAM-06 | PENDIENTE | Revisar periodicidades de las fichas y los 205 planes sin próxima fecha operativa (consulta anterior), diferenciar previsiones importadas de vencimientos reales y de ejecuciones. Conciliar registros de libro con estados del PAM sin duplicarlos. |
 | PAM-07 | PENDIENTE | Validar PDF resumido por periodicidad y conservar resumen/calendario anual accesible cuando corresponda. Previsualizar antes de imprimir/exportar. El nuevo grid tiene PDF de selección, no se ha verificado funcionalmente. |
 | PAM-08 | PENDIENTE | Tras validar y obtener aprobación expresa del rediseño compacto, publicar únicamente candidata correcta y verificar dominio. Después continuar siguiente módulo. |
+| PAM-09 | IMPLEMENTADO SIN VALIDAR | Petición 16/12: agrupar Legionella, piscina exterior y SPA bajo Controles de libros técnicos, con recuento y despliegue de campos, código y acceso a ficha completa. SQL y definiciones de código confirman 14 diarios Legionella, 10 campos piscina R-SSTT-01-03_01 y 11 SPA R-SSTT-01-03_02; 35 campos definidos en total, no 35 revisiones independientes. Cloro/bromo condicional. Reutiliza waterBook, conserva los módulos /pools y /spa. Código candidata 4ac5d66b, vista protegida 9a1a1ead; verificar compilación, vista y navegación; no publicar todavía. |
 
 Detalle de discrepancias: `docs/propuestas/PAM_CONCILIACION_20261216.md`. Excel original de referencia con encabezado 2025: 34 grupos, 281 marcas; no equivalen a revisiones individuales de 2026.
 
