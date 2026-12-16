@@ -59,3 +59,17 @@ export function decodeSample(entry: BookEntry): Sample {
     disinfectant: reading('disinfectant') === 'Bromo' ? 'BROMINE' : 'CHLORINE',
   }
 }
+
+// Dos controles programados por día civil de Madrid. No son horas de cita.
+export type WaterShift = 'morning' | 'afternoon'
+export const waterShifts = [{ id: 'morning', label: 'Mañana' }, { id: 'afternoon', label: 'Tarde' }] as const
+export type WaterSampleSummary = { book_id: string; date: string; time: string; status: string }
+export function waterShiftForTime(time: string): WaterShift | null {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null
+  return Number(time.slice(0, 2)) < 12 ? 'morning' : 'afternoon'
+}
+export function waterShiftStatus(records: WaterSampleSummary[], bookId: string, day: string, shift: WaterShift) {
+  const matching = records.filter(r => r.book_id === bookId && r.date === day && waterShiftForTime(r.time) === shift)
+  const final = matching.filter(r => r.status === 'FINAL').sort((a,b) => b.time.localeCompare(a.time))[0]
+  return { status: final ? 'Registrada' : matching.some(r => r.status === 'DRAFT') ? 'Borrador' : 'Pendiente', time: final?.time || null }
+}
