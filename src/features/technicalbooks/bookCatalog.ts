@@ -17,7 +17,7 @@ export type CatalogUnit = {
 export type BookCatalog = { locations: CatalogLocation[]; assets: CatalogAsset[]; units: CatalogUnit[] }
 export type CatalogTarget = {
   key: string; label: string; path: string; locationId: string; assetId?: string; unitId?: string
-  floor: string; metadata?: Record<string, string>; code?: string
+  floor: string; metadata?: Record<string, string>; code?: string; verified?: boolean; unresolved?: boolean
 }
 const roomBooks = new Set(['fancoils', 'fondo-habitaciones', 'revision-habitaciones'])
 export const isRoomBook = (bookId: string) => roomBooks.has(bookId)
@@ -28,6 +28,7 @@ export function selectCatalogTarget(entry: BookEntry, target: CatalogTarget): Bo
     if (entry.bookId === 'extintores') answers.plate = { value: target.metadata?.plate || '', note: '' }
     else answers.sign = { value: target.metadata?.sign || '', note: '' }
   }
+  if (entry.bookId === 'bombas' && target.metadata?.model) answers.model = { value: target.metadata.model, note: '' }
   if (entry.bookId === 'cuadros-bt') answers['panel-name'] = { value: target.label, note: '' }
   if (entry.bookId === 'fancoils-comunes') answers['equipment-id'] = { value: target.label, note: '' }
   if (entry.bookId === 'pci') answers['control-B36'] = { value: 'NA', note: 'La megafonía del hotel se utiliza para música.' }
@@ -89,6 +90,13 @@ export function catalogTargets(catalog: BookCatalog, bookId: string): CatalogTar
     targets = catalog.locations.filter(row => row.active && row.location_type === 'HABITACION').map(row => ({
       key: 'location:' + row.id, label: row.code || row.name, path: path(row.id), locationId: row.id, floor: floorOf(catalog.locations, row.id)?.name || '',
     }))
+  } else if (bookId === 'bombas') {
+    const pumps=catalog.assets.filter(a=>a.active&&/BOMBA|BOMBEO/i.test(a.name)&&!/CUADRO/i.test(a.name)&&activeLocations.has(a.location_id||''))
+    targets=pumps.flatMap<CatalogTarget>(a=>{
+      const units=catalog.units.filter(u=>u.book_id==='bombas'&&u.active&&u.equipment_id===a.id&&activeLocations.has(u.location_id||''))
+      if(units.length)return units.map(u=>({key:'unit:'+u.id,label:u.code+' · '+u.name,path:path(u.location_id!),locationId:u.location_id!,assetId:a.id,unitId:u.id,code:u.code,metadata:u.metadata,verified:u.verified,floor:floorOf(catalog.locations,u.location_id!)?.name||''}))
+      return [{key:'asset:'+a.id,label:a.code+' · '+a.name,path:path(a.location_id!),locationId:a.location_id!,assetId:a.id,code:a.code,floor:floorOf(catalog.locations,a.location_id!)?.name||'',unresolved:true}]
+    })
   } else if (bookId === 'extintores' || bookId === 'bie' || (bookId === 'cuadros-bt' && catalog.units.some(row => row.active && row.book_id === bookId))) {
     targets = catalog.units.filter(row => row.active && row.book_id === bookId && activeLocations.has(row.location_id || '')).map(row => ({
       key: 'unit:' + row.id, label: row.code + ' · ' + row.name, path: path(row.location_id!), locationId: row.location_id!,
