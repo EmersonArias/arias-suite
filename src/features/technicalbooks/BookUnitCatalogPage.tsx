@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import PumpUnitManager from './PumpUnitManager'
 import { Link, useParams } from 'react-router-dom'
 import { useHotelScope } from '../../shared/context/HotelScopeContext'
 import { useAuth } from '../auth/context/AuthProvider'
@@ -31,6 +32,7 @@ export default function BookUnitCatalogPage() {
     finally { if (current === request.current) setLoading(false) }
   }
   useEffect(() => { setDraft(null); setQuery(''); void reload(); return () => { request.current++ } }, [hotel?.id, bookId])
+  if (hotel && bookId==='bombas' && session?.user.id && !readOnly) return <PumpUnitManager key={hotel.id} hotelId={hotel.id} hotelName={hotel.name}/>
   if (!hotel || !['extintores', 'bie'].includes(bookId || '')) return <p className="p-4">Selecciona el hotel y un listado de extintores o BIE.</p>
   if (loading || loadedHotel !== hotel.id) return <p className="p-4" role="status">{message || 'Cargando listado…'}</p>
   const rows = catalog.units.filter(row => row.book_id === bookId &&
