@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { BookDefinition, BookEntry } from './types'
 import { supabase } from '../../lib/supabase'
@@ -32,15 +32,25 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect, reco
     return () => { active = false }
   }, [entry.hotelId, attempt])
   const targets = useMemo(() => catalogTargets(catalog, book.id), [catalog, book.id])
+  const requestedAsset = new URLSearchParams(globalThis.location?.search || '').get('asset')
+  const [limitToAsset,setLimitToAsset]=useState(!!requestedAsset)
+  const autoSelected=useRef(false)
+  const eligible=targets.filter(t=>!limitToAsset||!requestedAsset||t.assetId===requestedAsset)
+  useEffect(()=>{
+    if(!requestedAsset||disabled||loading||autoSelected.current||entry.targetKey)return
+    const matches=targets.filter(t=>t.assetId===requestedAsset)
+    if(matches.length===1){autoSelected.current=true;onSelect(matches[0])}
+  },[requestedAsset,disabled,loading,targets,entry.targetKey,onSelect])
+
   useEffect(() => {
     const room = new URLSearchParams(globalThis.location?.search || '').get('room')
     if (!room || entry.targetKey || disabled) return
     const target = targets.find(row => row.label === room)
     if (target) onSelect(target)
   }, [targets, entry.targetKey, disabled, onSelect])
-  const floors = [...new Set(targets.map(row => row.floor))]
-  const zones = [...new Set(targets.filter(row => !floor || row.floor === floor).map(row => row.path))]
-  const visible = targets.filter(row => (!floor || row.floor === floor) && (!zone || row.path === zone) &&
+  const floors = [...new Set(eligible.map(row => row.floor))]
+  const zones = [...new Set(eligible.filter(row => !floor || row.floor === floor).map(row => row.path))]
+  const visible = eligible.filter(row => (!floor || row.floor === floor) && (!zone || row.path === zone) &&
     (row.label + ' ' + row.path + ' ' + (row.code || '')).toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es')))
   const states = useMemo(() => new Map(targets.map(target => {
     const matches = records.filter(r => r.targetKey === target.key)
@@ -52,6 +62,7 @@ export default function BookTargetPicker({ book, entry, disabled, onSelect, reco
   const rows = visible.filter(target => !onlyPending || states.get(target.key)?.due)
   if (disabled) return <><p className="text-sm"><strong>{book.assetLabel}</strong><br />{entry.asset}</p><p className="text-sm"><strong>Ubicación</strong><br />{entry.location || '—'}</p></>
   return <div className="grid grid-cols-2 gap-2 sm:col-span-2 xl:col-span-3">
+    {requestedAsset&&<div className="col-span-2 rounded-lg bg-sky-50 p-2 text-xs"><strong>Equipo seleccionado en PAM.</strong> {eligible.length===0?'Sin correspondencia exacta en este catálogo; comprueba el equipo antes de registrar.':eligible.length>1?'Selecciona la unidad concreta.':'Se ha localizado el equipo.'} <button type="button" className="font-semibold underline" onClick={()=>{setLimitToAsset(v=>!v);setFloor('');setZone('')}}>{limitToAsset?'Ver catálogo completo':'Volver a equipo PAM'}</button></div>}
     {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error} <button type="button" onClick={() => setAttempt(n => n + 1)}>Reintentar</button></p>}
     <label className="text-xs font-semibold text-slate-600">Planta<select className={input} value={floor} onChange={e => { setFloor(e.target.value); setZone('') }}><option value="">Todas las plantas</option>{floors.map(name => <option key={name} value={name}>{name || 'Ámbito del hotel'}</option>)}</select></label>
     {!isRoomBook(book.id) && <label className="text-xs font-semibold text-slate-600">Zona / ubicación<select className={input} value={zone} onChange={e => setZone(e.target.value)}><option value="">Todas las ubicaciones</option>{zones.map(path => <option key={path} value={path}>{path}</option>)}</select></label>}
