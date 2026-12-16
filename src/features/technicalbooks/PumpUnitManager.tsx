@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { loadBookCatalog, locationPath } from './bookCatalog'
+import { loadBookRecords } from './bookRepository'
+import type { BookEntry } from './types'
+import { addPeriod, hotelDay } from '../../shared/maintenance/preventiveSchedule'
 import type { BookCatalog, CatalogUnit, CatalogAsset } from './bookCatalog'
 
 const input='mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm'
@@ -21,19 +24,27 @@ const labelPeriod=(p:Plan)=>p.periodicity_unit==='MONTH'&&p.periodicity_value===
 export default function PumpUnitManager({hotelId,hotelName,preview=false}:{hotelId:string;hotelName:string;preview?:boolean}){
   const [catalog,setCatalog]=useState<BookCatalog>({locations:[],assets:[],units:[]})
   const [links,setLinks]=useState<PlanLink[]>([]),[plans,setPlans]=useState<Plan[]>([])
+  const [records,setRecords]=useState<BookEntry[]>([])
   const [draft,setDraft]=useState<CatalogUnit|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[allowed,setAllowed]=useState(false),[query,setQuery]=useState('')
   useEffect(()=>{let active=true;setLoading(true);setError('');setDraft(null)
-    Promise.all([loadBookCatalog(hotelId),supabase.from('technical_book_plan_bindings').select('equipment_id,plan_id').eq('hotel_id',hotelId).eq('book_id','bombas'),supabase.from('maintenance_plans').select('id,code,periodicity_value,periodicity_unit').eq('hotel_id',hotelId).eq('active',true),supabase.rpc('has_hotel_permission',{target_hotel_id:hotelId,permission_code:'maintenance.update'})]).then(([data,b,p,permission])=>{
+    Promise.all([loadBookCatalog(hotelId),supabase.from('technical_book_plan_bindings').select('equipment_id,plan_id').eq('hotel_id',hotelId).eq('book_id','bombas'),supabase.from('maintenance_plans').select('id,code,periodicity_value,periodicity_unit').eq('hotel_id',hotelId).eq('active',true),supabase.rpc('has_hotel_permission',{target_hotel_id:hotelId,permission_code:'maintenance.update'}),loadBookRecords(hotelId,'bombas')]).then(([data,b,p,permission,history])=>{
       if(!active)return
       if(b.error||p.error)throw new Error(b.error?.message||p.error?.message)
       setCatalog(preview?{...data,units:[...data.units.filter(u=>u.book_id!=='bombas'),...previewPumpUnits(data),...data.units.filter(u=>u.book_id==='bombas'&&!data.assets.some(a=>known[a.code]&&a.id===u.equipment_id))]}:data)
-      setLinks(b.data||[]);setPlans(p.data||[]);setAllowed(preview||(!permission.error&&permission.data===true))
+      setLinks(b.data||[]);setPlans(p.data||[]);setRecords(history);setAllowed(preview||(!permission.error&&permission.data===true))
     }).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)})
     return()=>{active=false}
   },[hotelId,preview])
   const groups=catalog.assets.filter(a=>a.active&&/BOMBA|BOMBEO/i.test(a.name)&&!/CUADRO/i.test(a.name)).sort((a,b)=>a.code.localeCompare(b.code,'es',{numeric:true}))
   const units=catalog.units.filter(u=>u.book_id==='bombas')
   const period=(id:string)=>plans.filter(p=>links.some(l=>l.equipment_id===id&&l.plan_id===p.id)).map(p=>labelPeriod(p)+' · '+p.code).join(' / ')||'Sin plan vinculado'
+  function inspection(u:CatalogUnit){
+    const last=records.filter(r=>r.targetKey==='unit:'+u.id&&r.status==='FINAL').map(r=>r.date).sort().at(-1)
+    if(!last)return 'Sin revisión registrada'
+    const plan=plans.find(p=>links.some(l=>l.equipment_id===u.equipment_id&&l.plan_id===p.id))
+    const next=plan?.periodicity_unit==='MONTH'&&plan.periodicity_value===6?addPeriod(last,{value:6,unit:'MONTH'}):null
+    return 'Última: '+last.split('-').reverse().join('/')+(next?' · '+(next<=hotelDay()?'Pendiente desde ':'Próxima: ')+next.split('-').reverse().join('/'):'')
+  }
   function add(a:CatalogAsset){
     const used=new Set(units.filter(u=>u.equipment_id===a.id).map(u=>u.code))
     let i=1;while(used.has(a.code+'-'+i))i++
@@ -73,6 +84,6 @@ export default function PumpUnitManager({hotelId,hotelName,preview=false}:{hotel
       <label><input type="checkbox" checked={draft.verified} onChange={e=>setDraft({...draft,verified:e.target.checked})}/> Identificación física comprobada</label>
       <label><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/> Unidad activa</label>
     </div><div className="mt-4 flex gap-2"><button type="button" className={btn+' border-sky-600 text-sky-900'} disabled={busy||!allowed} onClick={()=>void save()}>{preview?'Simular guardado':'Guardar identificación'}</button><button type="button" className={btn} onClick={()=>setDraft(null)}>Cancelar</button></div></section>}
-    {groups.filter(a=>(a.code+' '+a.name+' '+a.plant+' '+units.filter(u=>u.equipment_id===a.id).map(u=>u.code+' '+u.metadata.physical_code).join(' ')).toLowerCase().includes(query.toLowerCase())).map(a=>{const children=units.filter(u=>u.equipment_id===a.id).sort((x,y)=>x.code.localeCompare(y.code,'es',{numeric:true}));return <section key={a.id} className="rounded-xl border bg-white p-4"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-bold">{a.code} · {a.name}</h2><p className="text-sm text-slate-600">{a.plant} · {a.location} · {period(a.id)}</p></div><button className={btn} disabled={!allowed} onClick={()=>add(a)}>Añadir bomba</button></div>{!children.length?<p className="mt-3 text-sm text-amber-900">Cantidad pendiente de comprobar. Añade las unidades según la instalación real.</p>:<div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{['Código interno','Código físico','Unidad','Estado identificación','Acción'].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody>{children.map(u=><tr key={u.id} className="border-t"><td className="p-2 font-semibold">{u.code}</td><td className="p-2">{u.metadata.physical_code||'Por identificar'}</td><td className="p-2">{u.name}</td><td className="p-2">{!u.active?'Inactiva':u.verified?'Comprobada':'Por comprobar'}</td><td className="p-2"><button className={btn} disabled={!allowed} onClick={()=>setDraft(structuredClone(u))}>Editar identificación</button></td></tr>)}</tbody></table></div>}</section>})}
+    {groups.filter(a=>(a.code+' '+a.name+' '+a.plant+' '+units.filter(u=>u.equipment_id===a.id).map(u=>u.code+' '+u.metadata.physical_code).join(' ')).toLowerCase().includes(query.toLowerCase())).map(a=>{const children=units.filter(u=>u.equipment_id===a.id).sort((x,y)=>x.code.localeCompare(y.code,'es',{numeric:true}));return <section key={a.id} className="rounded-xl border bg-white p-4"><div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-bold">{a.code} · {a.name}</h2><p className="text-sm text-slate-600">{a.plant} · {a.location} · {period(a.id)}</p></div><button className={btn} disabled={!allowed} onClick={()=>add(a)}>Añadir bomba</button></div>{!children.length?<p className="mt-3 text-sm text-amber-900">Cantidad pendiente de comprobar. Añade las unidades según la instalación real.</p>:<div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-100"><tr>{['Código interno','Código físico','Unidad','Estado identificación','Revisión registrada','Acción'].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead><tbody>{children.map(u=><tr key={u.id} className="border-t"><td className="p-2 font-semibold">{u.code}</td><td className="p-2">{u.metadata.physical_code||'Por identificar'}</td><td className="p-2">{u.name}</td><td className="p-2">{!u.active?'Inactiva':u.verified?'Comprobada':'Por comprobar'}</td><td className="p-2">{inspection(u)}</td><td className="p-2"><div className="flex flex-wrap gap-2"><button className={btn} disabled={!allowed} onClick={()=>setDraft(structuredClone(u))}>Editar identificación</button>{!preview&&u.active&&<Link className={btn+' border-sky-600 text-sky-900'} to={'/registros-tecnicos/libros/bombas?unit='+encodeURIComponent(u.id)}>Realizar revisión</Link>}</div></td></tr>)}</tbody></table></div>}</section>})}
   </main>
 }
