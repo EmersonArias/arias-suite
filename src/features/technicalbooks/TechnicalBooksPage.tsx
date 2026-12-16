@@ -149,7 +149,10 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
     setCampaignLoading(true); setCampaignError('')
     try {
       const member = await findOpenCampaignTarget(scope.hotelId, book.id, target.key)
-      setEntry(e => ({ ...selectCatalogTarget(e, target), campaignTicketId: member?.ticket_id, campaignTargetId: member?.id }))
+      if(book.id==='bombas') {
+        const next={...selectCatalogTarget(createEntry(book,scope),target),campaignTicketId:member?.ticket_id,campaignTargetId:member?.id}
+        reset(next,null)
+      } else setEntry(e => ({ ...selectCatalogTarget(e, target), campaignTicketId: member?.ticket_id, campaignTargetId: member?.id }))
       if(book.id==='bombas')requestAnimationFrame(()=>document.getElementById('pump-review-form')?.scrollIntoView({behavior:'smooth',block:'start'}))
     } catch (e) { setCampaignError((e as Error).message) }
     finally { setCampaignLoading(false) }
