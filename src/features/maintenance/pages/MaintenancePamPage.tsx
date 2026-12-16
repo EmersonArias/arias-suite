@@ -1,14 +1,14 @@
 import { useHotelScope } from '../../../shared/context/HotelScopeContext'
 import { supabase } from '../../../lib/supabase'
 import { PamDashboard, PamErrorBoundary } from './PamDashboard'
-import type { Plan, Asset, Job, Execution, Binding, SourceLink, Provider, Dataset } from './PamDashboard'
+import type { Plan, Asset, Job, Execution, Binding, SourceLink, Provider, Dataset, PamCount } from './PamDashboard'
 
 type QueryPage<T> = { data: T[] | null; error: {message:string} | null }
 async function pages<T>(get:(from:number,to:number)=>PromiseLike<QueryPage<T>>) {
   const all:T[]=[]
   for(let offset=0;;offset+=500){const r=await get(offset,offset+499);if(r.error)throw new Error(r.error.message);const rows=r.data||[];all.push(...rows);if(rows.length<500)return all}
 }
-async function load(hotelId:string,frequency='Diario'):Promise<Dataset> {
+export async function load(hotelId:string,frequency='Diario'):Promise<Dataset> {
   const criteria:Record<string,[string,number]>={'Diario':['DAY',1],'Semanal':['WEEK',1],'Quincenal':['WEEK',2],'Mensual':['MONTH',1],'Bimensual':['MONTH',2],'Trimestral':['MONTH',3],'Semestral':['MONTH',6],'Anual':['YEAR',1]}
   const period=criteria[frequency]
   const plans=await pages<Plan>((a,b)=>{
@@ -32,7 +32,18 @@ async function load(hotelId:string,frequency='Diario'):Promise<Dataset> {
   return {plans:selected,assets,jobs,bindings,executions,links,providers}
 }
 
+export async function loadCounts(hotelId:string):Promise<PamCount[]> {
+ const rows=await pages<Pick<Plan,'id'|'periodicity_unit'|'periodicity_value'>>((a,b)=>supabase.from('maintenance_plans').select('id,periodicity_unit,periodicity_value').eq('hotel_id',hotelId).eq('active',true).order('id').range(a,b))
+ const counts:Record<string,number>={}
+ for(const r of rows){
+   const u=r.periodicity_unit,v=r.periodicity_value
+   const f=u==='DAY'&&v===1?'Diario':u==='WEEK'&&v===1?'Semanal':u==='WEEK'&&v===2?'Quincenal':u==='MONTH'?({1:'Mensual',2:'Bimensual',3:'Trimestral',6:'Semestral'} as Record<number,string>)[v||0]:u==='YEAR'&&v===1?'Anual':u==='VARIABLE'?'Según necesidad':undefined
+   counts[f||'Otra / sin definir']=(counts[f||'Otra / sin definir']||0)+1
+ }
+ return Object.entries(counts).map(([frequency,count])=>({frequency,count}))
+}
+
 export default function MaintenancePamPage() {
   const {hotel}=useHotelScope()
-  return <PamErrorBoundary key={hotel?.id || 'no-hotel'}><PamDashboard hotel={hotel} loadDataset={load} /></PamErrorBoundary>
+  return <PamErrorBoundary key={hotel?.id || 'no-hotel'}><PamDashboard hotel={hotel} loadDataset={load} loadCounts={loadCounts} /></PamErrorBoundary>
 }
