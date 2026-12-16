@@ -9,10 +9,11 @@ import { isDemoUser } from './core/access/demoReadOnly'
 import { supabase } from './lib/supabase'
 import { PamDashboard, PamErrorBoundary } from './features/maintenance/pages/PamDashboard'
 import { load } from './features/maintenance/pages/MaintenancePamPage'
+import PumpUnitManager from './features/technicalbooks/PumpUnitManager'
 import './index.css'
 
 type Hotel = { id:string; name:string; code:string }
-function ReviewPam() {
+function ReviewPam({pumps=false}:{pumps?:boolean}) {
   const {session,loading}=useAuth()
   const [hotels,setHotels]=useState<Hotel[]>([])
   const [hotelId,setHotelId]=useState('')
@@ -49,7 +50,7 @@ function ReviewPam() {
       <div><strong>PRUEBAS · DATOS REALES · SOLO CONSULTA</strong><p className="text-xs">No se permiten cambios en los registros. Producción no está siendo modificada.</p></div>
       <div className="flex items-center gap-3">{hotels.length>1&&<select aria-label="Seleccionar hotel" className="rounded border bg-white p-2" value={hotelId} onChange={e=>setHotelId(e.target.value)}>{hotels.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select>}<button type="button" className="rounded-lg border border-amber-300 bg-white px-3 py-2 font-semibold" onClick={()=>void ariasAuth.signOut('local').then(()=>window.location.replace('/login'))}>Cerrar sesión</button></div>
     </div>
-    {checking?<p role="status" className="p-6">Verificando permisos del hotel…</p>:error?<div role="alert" className="m-4 rounded-xl border bg-white p-5">{error}</div>:hotel&&<PamErrorBoundary key={userId+':'+hotel.id}><PamDashboard hotel={hotel} loadDataset={load} /></PamErrorBoundary>}
+    {checking?<p role="status" className="p-6">Verificando permisos del hotel…</p>:error?<div role="alert" className="m-4 rounded-xl border bg-white p-5">{error}</div>:hotel&&<PamErrorBoundary key={userId+':'+hotel.id}>{pumps?<PumpUnitManager hotelId={hotel.id} hotelName={hotel.name} preview/>:<PamDashboard hotel={hotel} loadDataset={load} />}</PamErrorBoundary>}
   </main>
 }
 function Restricted(){const {session,loading}=useAuth();const location=useLocation();if(loading)return <p role="status" className="p-6">Comprobando sesión…</p>;if(!session)return <Navigate to="/login" replace />;return <section className="mx-auto max-w-xl rounded-xl bg-white p-6 text-slate-800"><h1 className="text-xl font-bold">Vista de consulta del PAM</h1><p className="mt-2">Los detalles editables y demás módulos están deshabilitados en este entorno. No se pueden guardar revisiones ni modificar planes.</p><p className="mt-2 text-xs text-slate-500">{location.pathname}</p><Link to="/maintenance/pam" className="mt-4 inline-block rounded-lg bg-sky-800 px-4 py-2 text-white">Volver al PAM</Link></section>}
@@ -58,6 +59,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><
   <Route path="/" element={<Navigate to="/maintenance/pam" replace />}/>
   <Route path="/maintenance" element={<Navigate to="/maintenance/pam" replace />}/>
   <Route path="/maintenance/pam" element={<ReviewPam/>}/>
+  <Route path="/registros-tecnicos/libros/bombas" element={<ReviewPam pumps/>}/>
+  <Route path="/registros-tecnicos/catalogo/bombas" element={<ReviewPam pumps/>}/>
   <Route path="/registros-tecnicos/libros/plan-anual" element={<ReviewPam/>}/>
   <Route path="*" element={<Restricted/>}/>
 </Routes></AuthProvider></BrowserRouter></React.StrictMode>)
