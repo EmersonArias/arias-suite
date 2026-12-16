@@ -143,12 +143,14 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
   const bookRecords = records.filter(r => r.bookId === book.id)
   function update<K extends keyof BookEntry>(key: K, value: BookEntry[K]) { setEntry(e => ({ ...e, [key]: value })); setNotice('') }
   async function selectTarget(target: CatalogTarget) {
-    if (target.key === entry.targetKey) return
+    if (target.unresolved) return
+    if (target.key === entry.targetKey) { if(book.id==='bombas')document.getElementById('pump-review-form')?.scrollIntoView({behavior:'smooth'}); return }
     if (Object.keys(entry.answers).length && !await confirm({ title: 'Cambiar equipo', message: 'Se vaciarán los controles de este borrador para revisar el equipo seleccionado.', confirmLabel: 'Cambiar' })) return
     setCampaignLoading(true); setCampaignError('')
     try {
       const member = await findOpenCampaignTarget(scope.hotelId, book.id, target.key)
       setEntry(e => ({ ...selectCatalogTarget(e, target), campaignTicketId: member?.ticket_id, campaignTargetId: member?.id }))
+      if(book.id==='bombas')requestAnimationFrame(()=>document.getElementById('pump-review-form')?.scrollIntoView({behavior:'smooth',block:'start'}))
     } catch (e) { setCampaignError((e as Error).message) }
     finally { setCampaignLoading(false) }
   }
@@ -157,6 +159,7 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
   async function select(next: BookEntry) { if (await canLeave()) reset(structuredClone(next), structuredClone(next)) }
   async function save(finalize: boolean) {
     if (busy || readOnly || loading || campaignLoading || campaignError || notDue) return
+    if(book.id==='bombas'&&!entry.unitId){setErrors(['Selecciona una bomba individual del inventario.']);return}
     if (finalize && entry.pamTicketId && !entry.pamOutcome) { setErrors(['Selecciona el resultado del ticket PAM.']); return }
     setShowErrors(finalize); setErrors([])
     let finalizationMessage = 'Se comprobarán los controles y se guardará la revisión en el hotel. Una vez finalizada no podrá borrarse ni modificarse.'
@@ -202,7 +205,7 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
       {(['form', 'history'] as const).map((t, i) => <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={button + (tab === t ? ' border-sky-300 bg-sky-50 text-sky-800' : '')}>{[<ClipboardPlus size={17} />, <History size={17} />][i]}{['Nueva revisión / formulario', `Ver registros realizados (${bookRecords.length})`][i]}</button>)}
       {tab === 'form' && <>
         <button className={button} disabled={busy} onClick={async () => { if (await canLeave()) reset(createEntry(book, scope), null) }}><ClipboardPlus size={17} />Nueva revisión</button>
-        {!readOnly ? <><button className={button} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(false)}><Save size={17} />Guardar borrador</button><button className={button + ' border-teal-600 bg-teal-600 text-white hover:bg-teal-700'} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(true)}><CheckCircle2 size={17} />Finalizar revisión</button><button className={button} disabled={!dirty || busy} onClick={async () => { if (await canLeave()) reset(baseline ? structuredClone(baseline) : createEntry(book, scope), baseline) }}><X size={17} />Cancelar</button></> : null}
+        {!readOnly ? <><button className={button} disabled={busy || loading || !!storageError || notDue || (book.id==='bombas'&&!entry.unitId)} onClick={() => void save(false)}><Save size={17} />Guardar borrador</button><button className={button + ' border-teal-600 bg-teal-600 text-white hover:bg-teal-700'} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(true)}><CheckCircle2 size={17} />{book.id==='bombas'?'Guardar revisión':'Finalizar revisión'}</button><button className={button} disabled={!dirty || busy} onClick={async () => { if (await canLeave()) reset(baseline ? structuredClone(baseline) : createEntry(book, scope), baseline) }}><X size={17} />Cancelar</button></> : null}
         <button className={button} disabled={busy} onClick={() => void exportPdf(baseline && !dirty ? [baseline] : [pendingEntry], !baseline || dirty)}><FileText size={17} />Previsualizar PDF de la ficha</button>
       </>}
     </nav>
@@ -219,7 +222,7 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
       {foreignDraft && <p className="mb-4 p-3 text-sm text-slate-600">Borrador de otro usuario. Solo su autor puede modificarlo.</p>}
       {notice && <p role="status" className="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-800">{notice}</p>}
       {!!errors.length && <div role="alert" data-book-errors className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"><strong>No se ha guardado.</strong><ul className="mt-2 list-disc space-y-1 pl-5">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul></div>}
-      {!(entry.unitId && ['cuadros-bt','bombas'].includes(book.id)) && (book.id !== 'legionella' || ['ALL', 'M'].includes(entry.frequency)) && <PamTicketPicker hotelId={scope.hotelId} bookId={book.id} readOnly={readOnly} ticketId={entry.pamTicketId} outcome={entry.pamOutcome}
+      {book.id!=='bombas' && !(entry.unitId && ['cuadros-bt','bombas'].includes(book.id)) && (book.id !== 'legionella' || ['ALL', 'M'].includes(entry.frequency)) && <PamTicketPicker hotelId={scope.hotelId} bookId={book.id} readOnly={readOnly} ticketId={entry.pamTicketId} outcome={entry.pamOutcome}
         onSelect={t => setEntry(e => ({ ...e, pamTicketId: t?.ticket_id, pamOutcome: undefined, asset: e.asset || t?.equipment || '', location: e.location || t?.location || '' }))}
         onOutcome={value => update('pamOutcome', value)} />}
       <section className="mb-2 rounded-xl border bg-white p-2"><h2 className="mb-2 font-bold text-slate-800">Datos de la revisión</h2><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -234,10 +237,12 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
         {schedule.some(s => !s.due) && <details className="mt-2"><summary className="cursor-pointer font-semibold">Ver controles que todavía no corresponden</summary><ul className="mt-2 space-y-1">{schedule.filter(s => !s.due).map(s => <li key={s.field.id}>{s.field.label}: {s.nextDue && dueMessage(s.nextDue)}</li>)}</ul></details>}
         {schedule.some(s => s.manual) && <details className="mt-1"><summary>Frecuencia según plan</summary><p>Los controles sin periodicidad definida se registran según el plan o la necesidad.</p></details>}
       </aside>}
+      {book.id==='bombas'&&!entry.unitId?<aside className="rounded-xl border bg-white p-4 text-sm">Selecciona una bomba individual y pulsa «Realizar revisión». Las comprobaciones y mediciones aparecerán para esa unidad.</aside>:<div id="pump-review-form" className="scroll-mt-4">{book.id==='bombas'&&<header className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4"><h2 className="text-lg font-bold">Revisión de {entry.asset}</h2><p className="text-sm">{entry.location} · Ficha individual · Semestral según libro R-SSTT-01-05</p><p className="text-xs">Esta ficha solo registra la bomba seleccionada. No finaliza el grupo automáticamente.</p></header>}
       {sections.map(section => <section key={section} className="mb-5"><h2 className="mb-3 text-base font-bold text-slate-700">{section}</h2><div className={['legionella', 'pci', 'rociadores'].includes(book.id) ? 'grid gap-2 sm:grid-cols-2' : 'grid grid-cols-2 gap-2'}>{fields.filter(f => f.section === section).map(field => <FieldCard key={field.id} field={field} entry={entry} disabled={readOnly || loading || notDue || (book.id === 'pci' && scope.hotelId === '9e2e3d56-25d7-41a5-8dd6-df6858e735bd' && field.id === 'control-B36')} showErrors={showErrors} assets={book.id === 'legionella' ? controlAssets : undefined} onEquipment={id => setEntry(e => ({ ...e, controlEquipmentIds: { ...e.controlEquipmentIds, [field.id]: id } }))} update={(value, note) => setEntry(e => ({ ...e, answers: { ...e.answers, [field.id]: { value, note: note ?? e.answers[field.id]?.note ?? '' } } }))} />)}</div></section>)}
       <section className="rounded-2xl border bg-white p-4 sm:p-5"><label htmlFor="book-observations" className="font-bold text-slate-700">Observaciones / actuaciones</label><textarea id="book-observations" rows={4} value={entry.observations} disabled={readOnly} maxLength={15000} onChange={e => update('observations', e.target.value)} className={input + ' mt-3'} />
         <div className="mt-4"><label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600"><Camera size={18} />Fotografías de la revisión<input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={readOnly || busy} onChange={e => { void photos(e.target.files); e.target.value = '' }} className="block max-w-full text-xs" /></label><p className="mt-1 text-xs text-slate-500">Hasta 3 imágenes de 1 MB. Se guardan con la revisión del hotel.</p><div className="mt-3 flex flex-wrap gap-3">{entry.evidence.map((photo, index) => <figure key={index} className="w-32"><img src={photo.dataUrl} alt={photo.name} className="h-24 w-32 rounded-xl object-cover" /><figcaption className="truncate text-xs">{photo.name}</figcaption>{!readOnly && <button className="mt-1 text-xs text-red-700 underline" onClick={() => update('evidence', entry.evidence.filter((_, i) => i !== index))}>Quitar fotografía</button>}</figure>)}</div></div>
       </section>
+      {book.id==='bombas'&&!readOnly&&<div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-3 shadow-lg"><span className="text-sm font-semibold">{completedCount(book,pendingEntry)} / {fields.length} controles registrados</span><div className="flex gap-2"><button className={button} disabled={busy||loading||!!storageError||notDue} onClick={()=>void save(false)}>Guardar borrador</button><button className={button+' border-teal-600 bg-teal-600 text-white'} disabled={busy||loading||!!storageError||notDue} onClick={()=>void save(true)}>Guardar revisión</button></div></div>}</div>}
 
     </>}
   </>
