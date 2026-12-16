@@ -88,7 +88,10 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
     window.addEventListener('focus', refresh)
     return () => { active = false; window.removeEventListener('focus', refresh) }
   }, [scope.hotelId, book.id, today])
-  const [entry, setEntry] = useState(() => createEntry(book, scope))
+  const params=new URLSearchParams(globalThis.location?.search||'')
+  const returnPam=params.get('returnPam')
+  const requestedFrequency=params.get('frequency')
+  const [entry, setEntry] = useState(() => ({...createEntry(book, scope),...(requestedFrequency&&book.fields.some(f=>f.frequency===requestedFrequency)?{frequency:requestedFrequency}:{})}))
   const [baseline, setBaseline] = useState<BookEntry | null>(null)
   const [initial, setInitial] = useState(() => JSON.stringify(entry))
   const [tab, setTab] = useState<'form' | 'history'>('form')
@@ -144,11 +147,13 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
   function update<K extends keyof BookEntry>(key: K, value: BookEntry[K]) { setEntry(e => ({ ...e, [key]: value })); setNotice('') }
   async function selectTarget(target: CatalogTarget) {
     if (target.key === entry.targetKey) return
-    if (Object.keys(entry.answers).length && !await confirm({ title: 'Cambiar equipo', message: 'Se vaciarán los controles de este borrador para revisar el equipo seleccionado.', confirmLabel: 'Cambiar' })) return
+    if ((Object.keys(entry.answers).length||entry.observations||entry.evidence.length) && !await confirm({ title: 'Cambiar equipo', message: 'Se vaciarán los controles de este borrador para revisar el equipo seleccionado.', confirmLabel: 'Cambiar' })) return
     setCampaignLoading(true); setCampaignError('')
     try {
       const member = await findOpenCampaignTarget(scope.hotelId, book.id, target.key)
-      setEntry(e => ({ ...selectCatalogTarget(e, target), campaignTicketId: member?.ticket_id, campaignTargetId: member?.id }))
+      const next={...selectCatalogTarget({...createEntry(book,scope),frequency:entry.frequency},target),campaignTicketId:member?.ticket_id,campaignTargetId:member?.id}
+      reset(next,null)
+      if(returnPam)requestAnimationFrame(()=>document.getElementById('technical-book-controls')?.scrollIntoView({behavior:'smooth',block:'start'}))
     } catch (e) { setCampaignError((e as Error).message) }
     finally { setCampaignLoading(false) }
   }
@@ -196,13 +201,13 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
   }
   return <>
     <nav aria-label="Acciones del libro" className="book-action-row mb-2">
-      <Link className={button} to="/registros-tecnicos" onClick={e => { if (!canNavigateInSuite()) e.preventDefault() }}>Volver</Link>
+      <Link className={button} to={returnPam?'/maintenance/pam?period='+encodeURIComponent(returnPam):'/registros-tecnicos'} onClick={e => { if (!canNavigateInSuite()) e.preventDefault() }}>{returnPam?'Volver al PAM':'Volver'}</Link>
       <Link className={button} to="/" onClick={e => { if (!canNavigateInSuite()) e.preventDefault() }}>Inicio</Link>
       <Link className={button} to={'/registros-tecnicos/campanas' + (entry.campaignTicketId ? '?ticket=' + entry.campaignTicketId : '')}>Campañas</Link>
       {(['form', 'history'] as const).map((t, i) => <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={button + (tab === t ? ' border-sky-300 bg-sky-50 text-sky-800' : '')}>{[<ClipboardPlus size={17} />, <History size={17} />][i]}{['Nueva revisión / formulario', `Ver registros realizados (${bookRecords.length})`][i]}</button>)}
       {tab === 'form' && <>
         <button className={button} disabled={busy} onClick={async () => { if (await canLeave()) reset(createEntry(book, scope), null) }}><ClipboardPlus size={17} />Nueva revisión</button>
-        {!readOnly ? <><button className={button} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(false)}><Save size={17} />Guardar borrador</button><button className={button + ' border-teal-600 bg-teal-600 text-white hover:bg-teal-700'} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(true)}><CheckCircle2 size={17} />Finalizar revisión</button><button className={button} disabled={!dirty || busy} onClick={async () => { if (await canLeave()) reset(baseline ? structuredClone(baseline) : createEntry(book, scope), baseline) }}><X size={17} />Cancelar</button></> : null}
+        {!readOnly ? <><button className={button} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(false)}><Save size={17} />Guardar borrador</button><button className={button + ' border-teal-600 bg-teal-600 text-white hover:bg-teal-700'} disabled={busy || loading || !!storageError || notDue} onClick={() => void save(true)}><CheckCircle2 size={17} />Guardar revisión</button><button className={button} disabled={!dirty || busy} onClick={async () => { if (await canLeave()) reset(baseline ? structuredClone(baseline) : createEntry(book, scope), baseline) }}><X size={17} />Cancelar</button></> : null}
         <button className={button} disabled={busy} onClick={() => void exportPdf(baseline && !dirty ? [baseline] : [pendingEntry], !baseline || dirty)}><FileText size={17} />Previsualizar PDF de la ficha</button>
       </>}
     </nav>
@@ -234,11 +239,12 @@ function BookForm({ book, scope, hotelName }: { book: BookDefinition; scope: Sco
         {schedule.some(s => !s.due) && <details className="mt-2"><summary className="cursor-pointer font-semibold">Ver controles que todavía no corresponden</summary><ul className="mt-2 space-y-1">{schedule.filter(s => !s.due).map(s => <li key={s.field.id}>{s.field.label}: {s.nextDue && dueMessage(s.nextDue)}</li>)}</ul></details>}
         {schedule.some(s => s.manual) && <details className="mt-1"><summary>Frecuencia según plan</summary><p>Los controles sin periodicidad definida se registran según el plan o la necesidad.</p></details>}
       </aside>}
-      {sections.map(section => <section key={section} className="mb-5"><h2 className="mb-3 text-base font-bold text-slate-700">{section}</h2><div className={['legionella', 'pci', 'rociadores'].includes(book.id) ? 'grid gap-2 sm:grid-cols-2' : 'grid grid-cols-2 gap-2'}>{fields.filter(f => f.section === section).map(field => <FieldCard key={field.id} field={field} entry={entry} disabled={readOnly || loading || notDue || (book.id === 'pci' && scope.hotelId === '9e2e3d56-25d7-41a5-8dd6-df6858e735bd' && field.id === 'control-B36')} showErrors={showErrors} assets={book.id === 'legionella' ? controlAssets : undefined} onEquipment={id => setEntry(e => ({ ...e, controlEquipmentIds: { ...e.controlEquipmentIds, [field.id]: id } }))} update={(value, note) => setEntry(e => ({ ...e, answers: { ...e.answers, [field.id]: { value, note: note ?? e.answers[field.id]?.note ?? '' } } }))} />)}</div></section>)}
-      <section className="rounded-2xl border bg-white p-4 sm:p-5"><label htmlFor="book-observations" className="font-bold text-slate-700">Observaciones / actuaciones</label><textarea id="book-observations" rows={4} value={entry.observations} disabled={readOnly} maxLength={15000} onChange={e => update('observations', e.target.value)} className={input + ' mt-3'} />
+      <div id="technical-book-controls" className="scroll-mt-3">{entry.targetKey&&<div className="mb-3 rounded-xl border border-sky-200 bg-sky-50 p-3"><h2 className="font-bold">Revisión · {entry.asset}</h2><p className="text-xs">{entry.location}</p></div>}{sections.map(section => <section key={section} className="mb-5"><h2 className="mb-3 text-base font-bold text-slate-700">{section}</h2><div className={['legionella', 'pci', 'rociadores'].includes(book.id) ? 'grid gap-2 sm:grid-cols-2' : 'grid grid-cols-2 gap-2'}>{fields.filter(f => f.section === section).map(field => <FieldCard key={field.id} field={field} entry={entry} disabled={readOnly || loading || notDue || (book.id === 'pci' && scope.hotelId === '9e2e3d56-25d7-41a5-8dd6-df6858e735bd' && field.id === 'control-B36')} showErrors={showErrors} assets={book.id === 'legionella' ? controlAssets : undefined} onEquipment={id => setEntry(e => ({ ...e, controlEquipmentIds: { ...e.controlEquipmentIds, [field.id]: id } }))} update={(value, note) => setEntry(e => ({ ...e, answers: { ...e.answers, [field.id]: { value, note: note ?? e.answers[field.id]?.note ?? '' } } }))} />)}</div></section>)}
+      </div><section className="rounded-2xl border bg-white p-4 sm:p-5"><label htmlFor="book-observations" className="font-bold text-slate-700">Observaciones / actuaciones</label><textarea id="book-observations" rows={4} value={entry.observations} disabled={readOnly} maxLength={15000} onChange={e => update('observations', e.target.value)} className={input + ' mt-3'} />
         <div className="mt-4"><label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600"><Camera size={18} />Fotografías de la revisión<input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={readOnly || busy} onChange={e => { void photos(e.target.files); e.target.value = '' }} className="block max-w-full text-xs" /></label><p className="mt-1 text-xs text-slate-500">Hasta 3 imágenes de 1 MB. Se guardan con la revisión del hotel.</p><div className="mt-3 flex flex-wrap gap-3">{entry.evidence.map((photo, index) => <figure key={index} className="w-32"><img src={photo.dataUrl} alt={photo.name} className="h-24 w-32 rounded-xl object-cover" /><figcaption className="truncate text-xs">{photo.name}</figcaption>{!readOnly && <button className="mt-1 text-xs text-red-700 underline" onClick={() => update('evidence', entry.evidence.filter((_, i) => i !== index))}>Quitar fotografía</button>}</figure>)}</div></div>
       </section>
-
+      {!readOnly&&<footer className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-3 shadow-lg"><span className="text-sm font-semibold">{completedCount(book,pendingEntry)} / {fields.length} controles registrados</span><div className="flex flex-wrap gap-2"><button className={button} disabled={busy||loading||!!storageError||notDue||campaignLoading} onClick={()=>void save(false)}>Guardar borrador</button><button className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-40" disabled={busy||loading||!!storageError||notDue||campaignLoading} onClick={()=>void save(true)}>Guardar revisión completa</button></div></footer>}
+      {readOnly&&returnPam&&<Link className={button+' mt-3'} to={'/maintenance/pam?period='+encodeURIComponent(returnPam)}>Volver al PAM</Link>}
     </>}
   </>
 }
